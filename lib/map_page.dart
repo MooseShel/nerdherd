@@ -2,6 +2,7 @@
 
 import 'dart:ui' as ui; // For ImageFilter and Canvas
 import 'dart:async';
+import 'dart:convert';
 // import 'dart:typed_data'; // Unnecessary
 import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -656,7 +657,10 @@ class _MapPageState extends ConsumerState<MapPage> {
   void _updateOwnLocation(LatLng pos) {
     if (!mounted) return;
     if (_currentLocation != pos) {
-      setState(() => _currentLocation = pos);
+      // No setState: nothing in build() depends on this field, so a location
+      // fix must not rebuild the whole map page. Markers are updated in place
+      // (only the "me" marker moves); the SOS widget listens on its own.
+      _currentLocation = pos;
       _updateMapMarkers();
 
       // Initial Fetch: Auto-fetch spots on first valid location
@@ -813,6 +817,7 @@ class _MapPageState extends ConsumerState<MapPage> {
     controller.onSymbolTapped.add(_onSymbolTapped);
 
     // RESET flag for new controller instance
+    _resetMarkerTracking();
     setState(() {
       _isStyleLoaded = false;
     });
@@ -822,6 +827,9 @@ class _MapPageState extends ConsumerState<MapPage> {
     if (!mounted) return;
 
     logger.debug("🗺️ Map Style Loaded - Initializing Markers");
+
+    // A (re)loaded style comes with fresh, empty annotation managers.
+    _resetMarkerTracking();
 
     // Load custom markers FIRST
     await _loadCustomMarkers();
@@ -996,7 +1004,7 @@ class _MapPageState extends ConsumerState<MapPage> {
           }
         }
 
-        setState(() => _onlineUserIds = onlineIds);
+        _onlineUserIds = onlineIds; // Markers only; no page rebuild.
         _updateMapMarkers();
       } catch (e) {
         logger.warning("Error parsing presence state", error: e);
@@ -1126,24 +1134,42 @@ class _MapPageState extends ConsumerState<MapPage> {
     }
   }
 
+  /// Markers currently on the map, keyed by a stable id ("spot:<id>",
+  /// "peer:<userId>"), plus a signature of the options/data each was drawn
+  /// with. Lets [_updateMapMarkers] change only what actually changed instead
+  /// of clearing and redrawing everything on every update.
+  final Map<String, Symbol> _drawnSymbols = {};
+  final Map<String, String> _drawnSignatures = {};
+  Symbol? _meSymbol;
+  Circle? _mePulse;
+  bool _markersDirty = false;
+
+  /// Forget tracked annotations (the map drops them when its style reloads).
+  void _resetMarkerTracking() {
+    _drawnSymbols.clear();
+    _drawnSignatures.clear();
+    _meSymbol = null;
+    _mePulse = null;
+  }
+
+  String _markerSignature(SymbolOptions options, Map<String, dynamic> data) =>
+      jsonEncode([options.toJson(), data]);
+
   Future<void> _updateMapMarkers() async {
     if (!mounted || mapController == null || !_isStyleLoaded) return;
-    if (_isUpdatingMarkers) return; // Prevent overlapping updates
+    if (_isUpdatingMarkers) {
+      _markersDirty = true; // Run again once the current pass finishes.
+      return;
+    }
 
     _isUpdatingMarkers = true;
+    _markersDirty = false;
 
     // Get latest profile snapshot (or watch it in build)
     final myProfile = ref.read(myProfileProvider).value;
 
     try {
-      try {
-        await mapController?.clearCircles();
-        await mapController?.clearSymbols();
-      } catch (e) {
-        logger.debug("⚠️ clearCircles/Symbols failed (ignoring)", error: e);
-      }
-
-      // 0. Draw Study Spots (Bottom Layer)
+      // 0. Study spots (bottom layer)
       if (!mounted) return;
 
       final List<SymbolOptions> spotOptions = [];
@@ -1192,9 +1218,6 @@ class _MapPageState extends ConsumerState<MapPage> {
         }
       }
 
-      if (spotOptions.isNotEmpty) {
-        await mapController?.addSymbols(spotOptions, spotData);
-      }
 
       final List<SymbolOptions> peerOptions = [];
       final List<Map<String, dynamic>> peerDataList = [];
@@ -1295,70 +1318,148 @@ class _MapPageState extends ConsumerState<MapPage> {
         }
       }
 
-      if (peerOptions.isNotEmpty) {
-        await mapController?.addSymbols(peerOptions, peerDataList);
+
+      // Desired state, keyed by stable id.
+      final desiredOptions = <String, SymbolOptions>{};
+      final desiredData = <String, Map<String, dynamic>>{};
+      for (var i = 0; i < spotOptions.length; i++) {
+        final key = 'spot:${spotData[i]['spot_id']}';
+        desiredOptions[key] = spotOptions[i];
+        desiredData[key] = spotData[i];
+      }
+      for (var i = 0; i < peerOptions.length; i++) {
+        final key = 'peer:${peerDataList[i]['user_id']}';
+        desiredOptions[key] = peerOptions[i];
+        desiredData[key] = peerDataList[i];
       }
 
-      // 1. Draw "Me" (Local Loopback - Instant) - DRAW LAST (On Top)
-      if (_currentLocation != null && mapController != null) {
-        // Pulse: ONLY draw if "Study Mode" (Ghost Mode Disabled) is ON
-        if (_isStudyMode) {
-          try {
-            if (_currentLocation != null &&
-                _currentLocation!.latitude.isFinite) {
-              await mapController?.addCircle(
-                CircleOptions(
-                  geometry: _currentLocation!,
-                  circleColor: '#00FF00',
-                  circleOpacity: 0.3,
-                  circleRadius:
-                      kIsWeb ? 18.0 : 28.0, // Reduced by half from 35/55
-                  circleStrokeWidth: 2,
-                  circleStrokeColor: '#00FF00',
-                  circleBlur: 0.6,
-                ),
-                {'is_me': true, 'is_pulse': true},
-              );
-            }
-          } catch (e) {
-            logger.warning("⚠️ Failed to draw my pulse", error: e);
-          }
-        }
-
-        // Core Dot (Always Visible) - Using addSymbol for reliability
-        try {
-          String myIcon = 'marker_student';
-          if (myProfile != null) {
-            if (myProfile.isBusinessOwner) {
-              myIcon = 'marker_sponsored';
-            } else if (myProfile.isTutor) {
-              myIcon = 'marker_tutor';
-            }
-          }
-
-          await mapController?.addSymbol(
-            SymbolOptions(
-              geometry: _currentLocation!,
-              iconImage: myIcon,
-              iconSize: _getMarkerScale() * 1.25,
-              iconOpacity: 1.0,
-              zIndex: 999, // Force "Me" to be on top and win collisions
-              // Note: We can't force 'icon-allow-overlap' in addSymbol easily,
-              // but zIndex/symbolSortKey often determines priority.
-            ),
-            {'is_me': true},
-          );
-        } catch (e) {
-          logger.warning("⚠️ Failed to draw 'Me' symbol", error: e);
-        }
-      } else if (_currentLocation == null) {
-        // Normal during startup, no need to warn
-        logger.debug("⏳ Waiting for location to draw 'Me' circle...");
-      }
+      await _applySymbolDiff(desiredOptions, desiredData);
+      await _updateMeMarker(myProfile);
     } catch (e) {
       logger.error("❌ Error updating map markers", error: e);
     } finally {
       _isUpdatingMarkers = false;
+      if (_markersDirty && mounted) _updateMapMarkers();
+    }
+  }
+
+  /// Remove symbols that are gone or changed, then add new/changed ones.
+  Future<void> _applySymbolDiff(Map<String, SymbolOptions> desiredOptions,
+      Map<String, Map<String, dynamic>> desiredData) async {
+    final controller = mapController;
+    if (controller == null) return;
+
+    final toRemove = <String>[];
+    final toAdd = <String>[];
+    final signatures = <String, String>{};
+
+    for (final key in _drawnSymbols.keys) {
+      if (!desiredOptions.containsKey(key)) toRemove.add(key);
+    }
+    for (final entry in desiredOptions.entries) {
+      final sig = _markerSignature(entry.value, desiredData[entry.key]!);
+      signatures[entry.key] = sig;
+      if (_drawnSignatures[entry.key] != sig) {
+        // New, or changed (symbol data can't be updated in place).
+        if (_drawnSymbols.containsKey(entry.key)) toRemove.add(entry.key);
+        toAdd.add(entry.key);
+      }
+    }
+
+    if (toRemove.isNotEmpty) {
+      try {
+        await controller.removeSymbols(
+            toRemove.map((k) => _drawnSymbols[k]!).toList());
+      } catch (e) {
+        logger.debug("⚠️ removeSymbols failed (ignoring)", error: e);
+      }
+      for (final k in toRemove) {
+        _drawnSymbols.remove(k);
+        _drawnSignatures.remove(k);
+      }
+    }
+
+    if (toAdd.isNotEmpty && mounted) {
+      final added = await controller.addSymbols(
+        toAdd.map((k) => desiredOptions[k]!).toList(),
+        toAdd.map((k) => desiredData[k]!).toList(),
+      );
+      for (var i = 0; i < added.length && i < toAdd.length; i++) {
+        _drawnSymbols[toAdd[i]] = added[i];
+        _drawnSignatures[toAdd[i]] = signatures[toAdd[i]]!;
+      }
+    }
+  }
+
+  /// Draw or move the "me" marker (and study-mode pulse) in place.
+  Future<void> _updateMeMarker([UserProfile? myProfile]) async {
+    final controller = mapController;
+    if (controller == null || !_isStyleLoaded || !mounted) return;
+    myProfile ??= ref.read(myProfileProvider).value;
+    final loc = _currentLocation;
+
+    if (loc == null || !loc.latitude.isFinite || !loc.longitude.isFinite) {
+      // Normal during startup, no need to warn
+      return;
+    }
+
+    // Pulse: ONLY while "Study Mode" (Ghost Mode disabled) is on
+    try {
+      if (_isStudyMode) {
+        if (_mePulse == null) {
+          _mePulse = await controller.addCircle(
+            CircleOptions(
+              geometry: loc,
+              circleColor: '#00FF00',
+              circleOpacity: 0.3,
+              circleRadius: kIsWeb ? 18.0 : 28.0,
+              circleStrokeWidth: 2,
+              circleStrokeColor: '#00FF00',
+              circleBlur: 0.6,
+            ),
+            {'is_me': true, 'is_pulse': true},
+          );
+        } else if (_mePulse!.options.geometry != loc) {
+          await controller.updateCircle(_mePulse!, CircleOptions(geometry: loc));
+        }
+      } else if (_mePulse != null) {
+        await controller.removeCircle(_mePulse!);
+        _mePulse = null;
+      }
+    } catch (e) {
+      logger.warning("⚠️ Failed to draw my pulse", error: e);
+    }
+
+    // Core dot (always visible)
+    try {
+      String myIcon = 'marker_student';
+      if (myProfile != null) {
+        if (myProfile.isBusinessOwner) {
+          myIcon = 'marker_sponsored';
+        } else if (myProfile.isTutor) {
+          myIcon = 'marker_tutor';
+        }
+      }
+      final options = SymbolOptions(
+        geometry: loc,
+        iconImage: myIcon,
+        iconSize: _getMarkerScale() * 1.25,
+        iconOpacity: 1.0,
+        zIndex: 999, // Keep "me" on top
+      );
+
+      if (_meSymbol == null) {
+        _meSymbol = await controller.addSymbol(options, {'is_me': true});
+      } else {
+        final current = _meSymbol!.options;
+        if (current.geometry != loc ||
+            current.iconImage != myIcon ||
+            current.iconSize != options.iconSize) {
+          await controller.updateSymbol(_meSymbol!, options);
+        }
+      }
+    } catch (e) {
+      logger.warning("⚠️ Failed to draw 'Me' symbol", error: e);
     }
   }
 
@@ -1516,7 +1617,8 @@ class _MapPageState extends ConsumerState<MapPage> {
         for (var profile in data) {
           newPeers[profile.userId] = profile;
         }
-        setState(() => _peers = newPeers);
+        // Not read by build(): update markers without rebuilding the page.
+        _peers = newPeers;
         _updateMapMarkers();
       });
     });
@@ -1750,9 +1852,12 @@ class _MapPageState extends ConsumerState<MapPage> {
             bottom: 110,
             left: 20,
             child: PointerInterceptor(
-              child: StruggleStatusWidget(
-                  currentLocation: ref.watch(userLocationProvider).value ??
-                      _currentLocation),
+              // Consumer scopes location-driven rebuilds to this widget only.
+              child: Consumer(
+                builder: (context, ref, _) => StruggleStatusWidget(
+                    currentLocation: ref.watch(userLocationProvider).value ??
+                        _currentLocation),
+              ),
             ),
           ),
 
