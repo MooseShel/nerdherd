@@ -1,57 +1,59 @@
+// Emails the admin when a tutor submits verification documents.
+//
+// Must be called by the signed-in tutor. Everything in the email comes from
+// that user's profile in the database (HTML-escaped); nothing from the
+// request body is trusted, and it only fires for users not yet verified.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { adminClient, escapeHtml, identifyCaller, jsonResponse } from "../_shared/auth.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-const ADMIN_EMAIL = "Hussein.shel@outlook.com";
+const ADMIN_EMAIL = Deno.env.get("ADMIN_EMAIL") ?? "Hussein.shel@outlook.com";
 
 serve(async (req) => {
   try {
-    const { type, payload } = await req.json();
+    const caller = await identifyCaller(req);
+    if (caller.kind !== "user") return jsonResponse({ error: "Unauthorized" }, 401);
 
-    if (type === "tutor_verification") {
-      const { user_id, full_name, verification_doc_url } = payload;
-      
-      console.log(`Sending verification email for ${full_name} (${user_id})`);
+    const { type } = await req.json().catch(() => ({}));
+    if (type !== "tutor_verification") return jsonResponse({ message: "Unknown type" }, 400);
 
-      if (RESEND_API_KEY) {
-        const res = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${RESEND_API_KEY}`,
-          },
-          body: JSON.stringify({
-            from: "Nerd Herd App <onboarding@resend.dev>", // Default testing domain
-            to: [ADMIN_EMAIL],
-            subject: `New Tutor Verification: ${full_name}`,
-            html: `
-              <h1>New Tutor Verification Submitted</h1>
-              <p><strong>User:</strong> ${full_name}</p>
-              <p><strong>User ID:</strong> ${user_id}</p>
-              <p><strong>Document:</strong> <a href="${verification_doc_url}">View Document</a></p>
-              <p>Please review explicitly in the Admin Dashboard.</p>
-            `,
-          }),
-        });
-
-        const data = await res.json();
-        return new Response(JSON.stringify(data), {
-          headers: { "Content-Type": "application/json" },
-        });
-      } else {
-        console.log("No RESEND_API_KEY configured. Logging email intention.");
-        return new Response(JSON.stringify({ message: "Email logged (No API Key)" }), {
-          headers: { "Content-Type": "application/json" },
-        });
-      }
+    const { data: profile, error } = await adminClient
+      .from("profiles")
+      .select("full_name, verification_status, verification_document_url")
+      .eq("user_id", caller.userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!profile?.verification_document_url || profile.verification_status === "verified") {
+      return jsonResponse({ message: "Nothing to review" }, 200);
     }
 
-    return new Response(JSON.stringify({ message: "Unknown type" }), {
-      headers: { "Content-Type": "application/json" },
+    if (!RESEND_API_KEY) {
+      console.log(`No RESEND_API_KEY configured. Would email about ${caller.userId}.`);
+      return jsonResponse({ message: "Email logged (No API Key)" }, 200);
+    }
+
+    const name = escapeHtml(profile.full_name || "Unnamed user");
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${RESEND_API_KEY}` },
+      body: JSON.stringify({
+        from: "Nerd Herd App <onboarding@resend.dev>",
+        to: [ADMIN_EMAIL],
+        // Subject is plain text; strip line breaks to prevent header tricks.
+        subject: `New Tutor Verification: ${String(profile.full_name ?? "").replace(/[\r\n]+/g, " ").slice(0, 80)}`,
+        html: `
+          <h1>New Tutor Verification Submitted</h1>
+          <p><strong>User:</strong> ${name}</p>
+          <p><strong>User ID:</strong> ${escapeHtml(caller.userId)}</p>
+          <p>The document is stored privately. Review it in the Admin Dashboard
+             (Tutor Verification).</p>
+        `,
+      }),
     });
-  } catch (e) {
-    return new Response(JSON.stringify({ error: e.message }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+
+    return jsonResponse({ sent: res.ok }, res.ok ? 200 : 502);
+  } catch (e: any) {
+    console.error("notify-admin error:", e?.message);
+    return jsonResponse({ error: "Failed" }, 500);
   }
 });

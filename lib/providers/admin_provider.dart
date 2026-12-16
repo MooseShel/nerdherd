@@ -121,13 +121,16 @@ Stream<List<SupportTicket>> supportTickets(Ref ref) {
 
       final tickets =
           (response as List).map((e) => SupportTicket.fromJson(e)).toList();
-      streamController.add(tickets);
+      if (!streamController.isClosed) streamController.add(tickets);
     } catch (e) {
-      streamController.addError(e);
+      if (!streamController.isClosed) streamController.addError(e);
     }
   }
 
   fetchInitial();
+
+  // Debounce refetches so a burst of ticket changes triggers one query.
+  Timer? refetchDebounce;
 
   final subscription = supabase
       .channel('public:support_tickets')
@@ -138,12 +141,15 @@ Stream<List<SupportTicket>> supportTickets(Ref ref) {
         callback: (payload) {
           // Simplest approach: Refetch on any change to keep correct order/filter
           // Optimization: Handle Insert/Update manually to avoid full refetch
-          fetchInitial();
+          refetchDebounce?.cancel();
+          refetchDebounce =
+              Timer(const Duration(milliseconds: 500), fetchInitial);
         },
       )
       .subscribe();
 
   ref.onDispose(() {
+    refetchDebounce?.cancel();
     subscription.unsubscribe();
     streamController.close();
   });

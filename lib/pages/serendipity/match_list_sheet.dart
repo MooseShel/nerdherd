@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
@@ -102,6 +103,7 @@ class _MatchListSheetState extends ConsumerState<MatchListSheet> {
                 );
 
                 // Update UI
+                if (!mounted) return;
                 setState(() {
                   _sentRequests.add(user.userId);
                 });
@@ -217,7 +219,10 @@ class _MatchListSheetState extends ConsumerState<MatchListSheet> {
                                 CircleAvatar(
                                   radius: 28,
                                   backgroundImage: user.avatarUrl != null
-                                      ? NetworkImage(user.avatarUrl!)
+                                      ? ResizeImage(
+                                          CachedNetworkImageProvider(
+                                              user.avatarUrl!),
+                                          width: 168)
                                       : null,
                                   child: user.avatarUrl == null
                                       ? const Icon(Icons.person)

@@ -56,20 +56,15 @@ class _CourseImportPageState extends ConsumerState<CourseImportPage> {
 
     try {
       final service = ref.read(universityServiceProvider);
-      int added = 0;
-      int removed = 0;
+      final added = _pendingAdd.length;
+      final removed = _pendingRemove.length;
 
-      // Process Removals
-      for (final cid in _pendingRemove) {
-        await service.unenroll(user.id, cid);
-        removed++;
-      }
-
-      // Process Additions
-      for (final cid in _pendingAdd) {
-        await service.enroll(user.id, cid);
-        added++;
-      }
+      // Single bulk delete + single bulk insert
+      await service.updateEnrollments(
+        user.id,
+        add: _pendingAdd,
+        remove: _pendingRemove,
+      );
 
       if (mounted) {
         hapticService.heavyImpact();

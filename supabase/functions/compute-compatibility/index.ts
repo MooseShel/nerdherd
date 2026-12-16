@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { identifyCaller, isTrusted } from "../_shared/auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const _supabaseUrl = Deno.env.get('SUPABASE_URL')!
@@ -7,6 +8,14 @@ const _supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const supabase = createClient(_supabaseUrl, _supabaseServiceRoleKey)
 
 serve(async (req) => {
+  // Batch job: only the service role or a scheduler presenting CRON_SECRET
+  // may run it (the anon key ships in the app).
+  if (!isTrusted(await identifyCaller(req))) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401, headers: { "Content-Type": "application/json" },
+    });
+  }
+
   try {
     console.log("🌌 Compute Compatibility: Starting run...")
 

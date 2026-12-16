@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
@@ -100,7 +101,7 @@ class _ReviewsListDialogState extends State<ReviewsListDialog> {
                                             ? AssetImage(avatarUrl)
                                                 as ImageProvider
                                             : ResizeImage(
-                                                NetworkImage(avatarUrl),
+                                                CachedNetworkImageProvider(avatarUrl),
                                                 width: 64,
                                               ))
                                         : null,

@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -372,7 +373,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
                                                               .avatarUrl!)
                                                           as ImageProvider
                                                       : ResizeImage(
-                                                          NetworkImage(
+                                                          CachedNetworkImageProvider(
                                                               otherProfile
                                                                   .avatarUrl!),
                                                           width: 100,

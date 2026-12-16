@@ -170,6 +170,7 @@ class _MapPageState extends ConsumerState<MapPage> {
       }
 
       if (position != null) {
+        if (!mounted) return;
         setState(() {
           _initialPosition = CameraPosition(
             target: LatLng(position!.latitude, position.longitude),
@@ -401,66 +402,94 @@ class _MapPageState extends ConsumerState<MapPage> {
     );
   }
 
+  Future<int> _fetchUnreadSystemCount(String userId) {
+    // SYSTEM notifications only (excluding chat messages)
+    return supabase
+        .from('notifications')
+        .count(CountOption.exact)
+        .eq('user_id', userId)
+        .eq('read', false)
+        .neq('type', 'message')
+        .neq('type', 'chat_message');
+  }
+
   Future<void> _subscribeToNotifications() async {
     final user = supabase.auth.currentUser;
     if (user == null) return;
 
     // Initial fetch for SYSTEM notifications (excluding messages)
-    // We assume 'type' != 'message' and 'chat_message'
-    final count = await supabase
-        .from('notifications')
-        .count(CountOption.exact)
-        .eq('user_id', user.id)
-        .eq('read', false)
-        .neq('type', 'message')
-        .neq('type', 'chat_message');
+    try {
+      final count = await _fetchUnreadSystemCount(user.id);
+      if (mounted) setState(() => _unreadSystemCount = count);
+    } catch (e, st) {
+      logger.error('Error fetching unread notification count',
+          error: e, stackTrace: st);
+    }
 
-    if (mounted) setState(() => _unreadSystemCount = count);
+    if (!mounted) return;
+
+    // Avoid stacking duplicate channels when re-subscribing
+    // (e.g. after returning from NotificationsPage).
+    final previous = _notificationsChannel;
+    if (previous != null) {
+      _notificationsChannel = null;
+      try {
+        await supabase.removeChannel(previous);
+      } catch (e, st) {
+        logger.warning('Error removing notifications channel',
+            error: e, stackTrace: st);
+      }
+      if (!mounted) return;
+    }
 
     // Listen
-    _notificationsChannel = supabase
-        .channel('public:notifications:${user.id}')
-        .onPostgresChanges(
-            event: PostgresChangeEvent.all,
-            schema: 'public',
-            table: 'notifications',
-            filter: PostgresChangeFilter(
-              type: PostgresChangeFilterType.eq,
-              column: 'user_id',
-              value: user.id,
-            ),
-            callback: (payload) async {
-              final newRecord = payload.newRecord;
+    try {
+      _notificationsChannel = supabase
+          .channel('public:notifications:${user.id}')
+          .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'notifications',
+              filter: PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'user_id',
+                value: user.id,
+              ),
+              callback: (payload) async {
+                try {
+                  final newRecord = payload.newRecord;
 
-              // SENDER FEEDBACK: Someone is interested in their SOS
-              if (newRecord['type'] == 'buddy_interested' && mounted) {
-                final matchId = newRecord['data']?['match_id'];
-                final interestedId = newRecord['data']?['interested_id'];
-                if (matchId != null && interestedId != null) {
-                  _showBuddyInterestedModal(matchId, interestedId);
+                  // SENDER FEEDBACK: Someone is interested in their SOS
+                  if (newRecord['type'] == 'buddy_interested' && mounted) {
+                    final matchId = newRecord['data']?['match_id'];
+                    final interestedId = newRecord['data']?['interested_id'];
+                    if (matchId != null && interestedId != null) {
+                      _showBuddyInterestedModal(matchId, interestedId);
+                    }
+                  }
+
+                  // RECEIVER FEEDBACK: Match finalized by sender
+                  if (newRecord['type'] == 'match_confirmed' && mounted) {
+                    final matchId = newRecord['data']?['match_id'];
+                    final confirmerId = newRecord['data']?['confirmer_id'];
+                    if (matchId != null && confirmerId != null) {
+                      _showMatchConfirmedModal(matchId, confirmerId);
+                    }
+                  }
+
+                  // Refresh count on any change
+                  final newCount = await _fetchUnreadSystemCount(user.id);
+                  if (mounted) setState(() => _unreadSystemCount = newCount);
+                } catch (e, st) {
+                  logger.error('Error handling notification event',
+                      error: e, stackTrace: st);
                 }
-              }
-
-              // RECEIVER FEEDBACK: Match finalized by sender
-              if (newRecord['type'] == 'match_confirmed' && mounted) {
-                final matchId = newRecord['data']?['match_id'];
-                final confirmerId = newRecord['data']?['confirmer_id'];
-                if (matchId != null && confirmerId != null) {
-                  _showMatchConfirmedModal(matchId, confirmerId);
-                }
-              }
-
-              // Refresh count on any change
-              final newCount = await supabase
-                  .from('notifications')
-                  .count(CountOption.exact)
-                  .eq('user_id', user.id)
-                  .eq('read', false)
-                  .neq('type', 'message')
-                  .neq('type', 'chat_message');
-              if (mounted) setState(() => _unreadSystemCount = newCount);
-            })
-        .subscribe();
+              })
+          .subscribe();
+    } catch (e, st) {
+      logger.error('Error subscribing to notifications',
+          error: e, stackTrace: st);
+    }
   }
 
   void _showBuddyInterestedModal(String matchId, String otherUserId) async {
@@ -857,7 +886,10 @@ class _MapPageState extends ConsumerState<MapPage> {
         .from('collab_requests')
         .stream(primaryKey: ['id'])
         .eq('receiver_id', user.id)
-        .order('created_at')
+        // Stream filters allow only one eq(); filter status client-side and
+        // cap the window to the most recent requests.
+        .order('created_at', ascending: false)
+        .limit(50)
         .listen((List<Map<String, dynamic>> data) {
           for (var request in data) {
             if (request['status'] == 'pending') {

@@ -25,6 +25,7 @@ class _AdminFinancialPageState extends State<AdminFinancialPage> {
   Future<void> _fetchStats() async {
     try {
       final res = await _supabase.rpc('get_financial_stats');
+      if (!mounted) return;
       setState(() {
         _stats = res as Map<String, dynamic>;
         _isLoading = false;

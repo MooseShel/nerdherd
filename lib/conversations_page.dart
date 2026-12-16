@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
@@ -211,7 +212,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
                             backgroundColor:
                                 theme.dividerColor.withValues(alpha: 0.1),
                             backgroundImage: avatarUrl != null
-                                ? NetworkImage(avatarUrl)
+                                ? ResizeImage(CachedNetworkImageProvider(avatarUrl),
+                                    width: 144)
                                 : null,
                             child: avatarUrl == null
                                 ? Icon(isTutor ? Icons.school : Icons.person,

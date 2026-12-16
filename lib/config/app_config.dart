@@ -21,7 +21,6 @@ class AppConfig {
       String.fromEnvironment('ENVIRONMENT', defaultValue: 'dev');
   static const String _stripePublishableKey =
       String.fromEnvironment('STRIPE_PUBLISHABLE_KEY');
-  static const String _geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 
   // Test credentials are compiled in only for debug builds. In release builds
   // `kDebugMode` is a compile-time false, so these constants are tree-shaken.
@@ -58,9 +57,6 @@ class AppConfig {
   /// Test user password (debug builds only)
   String? get testUserPassword =>
       kDebugMode && _testUserPassword.isNotEmpty ? _testUserPassword : null;
-
-  /// Gemini API key (empty disables client-side AI features).
-  String get geminiApiKey => _geminiApiKey;
 
   // Stripe publishable keys are designed to be public.
   static const String _kFallBackStripeKey =

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:geolocator/geolocator.dart';
@@ -14,9 +16,28 @@ class MapService {
   Future<List<StudySpot>> fetchStudySpots(LatLng center,
       {double radius = 2000}) async {
     try {
-      // 1. Load Verified Spots (Database) - Fast
-      // Note: For large DBs, use PostGIS. Here we fetch and filter locally for simulation.
-      final verifiedData = await _supabase.from('study_spots').select();
+      // 1. Load Verified Spots (Database)
+      // Coarse bounding-box filter server-side, precise distance filter below.
+      // (Long-term: move to a PostGIS RPC.)
+      const metersPerDegreeLat = 111320.0;
+      final latDelta = radius / metersPerDegreeLat;
+      final cosLat = math.cos(center.latitude * math.pi / 180).abs();
+      // Near the poles, longitude degrees shrink to ~0; fall back to the full range.
+      final lngDelta =
+          cosLat < 1e-6 ? 180.0 : radius / (metersPerDegreeLat * cosLat);
+
+      var query = _supabase
+          .from('study_spots')
+          .select()
+          .gte('lat', center.latitude - latDelta)
+          .lte('lat', center.latitude + latDelta);
+      final minLng = center.longitude - lngDelta;
+      final maxLng = center.longitude + lngDelta;
+      // Skip the longitude filter if the box crosses the antimeridian.
+      if (minLng >= -180 && maxLng <= 180) {
+        query = query.gte('long', minLng).lte('long', maxLng);
+      }
+      final verifiedData = await query.limit(500);
       final allVerified =
           (verifiedData as List).map((e) => StudySpot.fromJson(e)).toList();
 

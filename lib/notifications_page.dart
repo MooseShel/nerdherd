@@ -41,6 +41,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           .order('created_at', ascending: false)
           .limit(50);
 
+      if (!mounted) return;
       setState(() {
         _notifications =
             (data as List).map((e) => AppNotification.fromJson(e)).toList();
@@ -67,12 +68,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
       await _markAsRead(note.id);
     }
 
+    if (!mounted) return;
+
     // 2. Visually "Clear" it from the list immediately (User Request)
     setState(() {
       _notifications.removeWhere((n) => n.id == note.id);
     });
-
-    if (!mounted) return;
 
     // 2. Navigate based on type
     if (note.type == 'message' || note.type == 'chat_message') {
@@ -139,6 +140,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Future<void> _deleteNotification(String id) async {
     try {
       await supabase.from('notifications').delete().eq('id', id);
+      if (!mounted) return;
       setState(() {
         _notifications.removeWhere((n) => n.id == id);
       });

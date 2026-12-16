@@ -22,7 +22,7 @@ final chatServiceProvider = Provider<ChatService>.internal(
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef ChatServiceRef = ProviderRef<ChatService>;
-String _$typingStatusHash() => r'27cf47f47dee1566df4debe0a8bfa92394b48ba4';
+String _$typingStatusHash() => r'5336f89ea14a519578302d375f988712bc6bf8e7';
 
 /// Copied from Dart SDK
 class _SystemHash {
@@ -88,7 +88,7 @@ class TypingStatusFamily extends Family<AsyncValue<bool>> {
 }
 
 /// See also [typingStatus].
-class TypingStatusProvider extends StreamProvider<bool> {
+class TypingStatusProvider extends AutoDisposeStreamProvider<bool> {
   /// See also [typingStatus].
   TypingStatusProvider(
     String otherUserId,
@@ -140,7 +140,7 @@ class TypingStatusProvider extends StreamProvider<bool> {
   }
 
   @override
-  StreamProviderElement<bool> createElement() {
+  AutoDisposeStreamProviderElement<bool> createElement() {
     return _TypingStatusProviderElement(this);
   }
 
@@ -160,23 +160,23 @@ class TypingStatusProvider extends StreamProvider<bool> {
 
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
-mixin TypingStatusRef on StreamProviderRef<bool> {
+mixin TypingStatusRef on AutoDisposeStreamProviderRef<bool> {
   /// The parameter `otherUserId` of this provider.
   String get otherUserId;
 }
 
-class _TypingStatusProviderElement extends StreamProviderElement<bool>
-    with TypingStatusRef {
+class _TypingStatusProviderElement
+    extends AutoDisposeStreamProviderElement<bool> with TypingStatusRef {
   _TypingStatusProviderElement(super.provider);
 
   @override
   String get otherUserId => (origin as TypingStatusProvider).otherUserId;
 }
 
-String _$chatNotifierHash() => r'25487b430562499d0d5bb961670b71185e31beb5';
+String _$chatNotifierHash() => r'e39c1734baf7a581dae5ffafe884412cc72a0620';
 
 abstract class _$ChatNotifier
-    extends BuildlessAsyncNotifier<List<Map<String, dynamic>>> {
+    extends BuildlessAutoDisposeAsyncNotifier<List<Map<String, dynamic>>> {
   late final String otherUserId;
 
   FutureOr<List<Map<String, dynamic>>> build(
@@ -228,8 +228,8 @@ class ChatNotifierFamily
 }
 
 /// See also [ChatNotifier].
-class ChatNotifierProvider extends AsyncNotifierProviderImpl<ChatNotifier,
-    List<Map<String, dynamic>>> {
+class ChatNotifierProvider extends AutoDisposeAsyncNotifierProviderImpl<
+    ChatNotifier, List<Map<String, dynamic>>> {
   /// See also [ChatNotifier].
   ChatNotifierProvider(
     String otherUserId,
@@ -285,8 +285,8 @@ class ChatNotifierProvider extends AsyncNotifierProviderImpl<ChatNotifier,
   }
 
   @override
-  AsyncNotifierProviderElement<ChatNotifier, List<Map<String, dynamic>>>
-      createElement() {
+  AutoDisposeAsyncNotifierProviderElement<ChatNotifier,
+      List<Map<String, dynamic>>> createElement() {
     return _ChatNotifierProviderElement(this);
   }
 
@@ -306,13 +306,15 @@ class ChatNotifierProvider extends AsyncNotifierProviderImpl<ChatNotifier,
 
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
-mixin ChatNotifierRef on AsyncNotifierProviderRef<List<Map<String, dynamic>>> {
+mixin ChatNotifierRef
+    on AutoDisposeAsyncNotifierProviderRef<List<Map<String, dynamic>>> {
   /// The parameter `otherUserId` of this provider.
   String get otherUserId;
 }
 
-class _ChatNotifierProviderElement extends AsyncNotifierProviderElement<
-    ChatNotifier, List<Map<String, dynamic>>> with ChatNotifierRef {
+class _ChatNotifierProviderElement
+    extends AutoDisposeAsyncNotifierProviderElement<ChatNotifier,
+        List<Map<String, dynamic>>> with ChatNotifierRef {
   _ChatNotifierProviderElement(super.provider);
 
   @override
@@ -320,7 +322,7 @@ class _ChatNotifierProviderElement extends AsyncNotifierProviderElement<
 }
 
 String _$totalUnreadMessagesHash() =>
-    r'cf6333dda7f5203301de35fe3dd0f56c2258f420';
+    r'5dc6fc0d0afb0ba525af55a40239a8f47ec4261f';
 
 /// See also [TotalUnreadMessages].
 @ProviderFor(TotalUnreadMessages)

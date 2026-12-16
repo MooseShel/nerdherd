@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/study_spot.dart';
@@ -251,7 +252,10 @@ class _SpotManagementPageState extends State<SpotManagementPage> {
                                     borderRadius: BorderRadius.circular(8),
                                     image: spot.imageUrl != null
                                         ? DecorationImage(
-                                            image: NetworkImage(spot.imageUrl!),
+                                            image: ResizeImage(
+                                                CachedNetworkImageProvider(
+                                                    spot.imageUrl!),
+                                                width: 150),
                                             fit: BoxFit.cover)
                                         : null),
                                 child: spot.imageUrl == null

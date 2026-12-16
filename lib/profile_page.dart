@@ -18,7 +18,6 @@ import 'package:nerd_herd/wallet_page.dart';
 import 'package:intl/intl.dart';
 import 'package:nerd_herd/reviews/reviews_history_page.dart';
 import 'package:nerd_herd/business/business_dashboard_page.dart';
-import 'package:nerd_herd/services/ai_service.dart';
 
 final supabase = Supabase.instance.client;
 
@@ -104,8 +103,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
   Future<void> _pickImage() async {
     try {
-      final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-      if (image == null) return;
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 80,
+      );
+      if (image == null || !mounted) return;
 
       await _uploadImage(image);
     } catch (e) {
@@ -135,6 +139,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
       final imageUrl = supabase.storage.from('avatars').getPublicUrl(fileName);
 
+      if (!mounted) return;
       setState(() {
         _avatarController.text = imageUrl;
       });
@@ -227,21 +232,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         _showSnack('Profile saved successfully!', isError: false);
       }
 
-      // 2. Client-Side Embedding Generation (Gemini)
-      // Since we don't have Edge Functions setup locally, we use the client API key
+      // 2. Embedding generation runs server-side (Gemini key never ships in
+      // the app). The function reads the saved bio/intent for the signed-in
+      // user and stores the vector itself.
       try {
         if (_bioController.text.isNotEmpty || intent.isNotEmpty) {
-          final textToEmbed = "$intent: ${_bioController.text.trim()}";
-          logger.info("Generating embedding for: $textToEmbed");
-
-          final embedding = await aiService.generateEmbedding(textToEmbed);
-
-          if (embedding != null) {
-            await supabase
-                .from('profiles')
-                .update({'bio_embedding': embedding}).eq('user_id', user.id);
-            logger.info("✅ Gemini Embedding (768 dims) generated and saved.");
-          }
+          await supabase.functions.invoke('generate-profile-embedding');
+          logger.info("✅ Profile embedding refreshed.");
         }
       } catch (e) {
         logger.warning("⚠️ Failed to generate embedding: $e");
@@ -272,6 +269,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           .select('id')
           .or('user_id_1.eq.$myId,user_id_2.eq.$myId');
 
+      if (!mounted) return;
       setState(() {
         _connectionCount = data.length;
       });
@@ -291,6 +289,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           .eq('receiver_id', myId)
           .eq('status', 'pending');
 
+      if (!mounted) return;
       setState(() {
         _pendingRequestCount = data.length;
       });
@@ -379,8 +378,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
   Future<void> _pickVerificationDoc() async {
     try {
-      final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-      if (image == null) return;
+      // Verification documents need to stay legible, so allow a bit more
+      // resolution/quality than regular photos.
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2048,
+        maxHeight: 2048,
+        imageQuality: 85,
+      );
+      if (image == null || !mounted) return;
 
       final user = supabase.auth.currentUser;
       if (user == null) return;
@@ -401,6 +407,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       // Private bucket: store the object path; admins resolve a signed URL.
       final docUrl = fileName;
 
+      if (!mounted) return;
       setState(() {
         _verificationDocUrl = docUrl;
         _verificationStatus = 'pending'; // Reset status if new doc uploaded

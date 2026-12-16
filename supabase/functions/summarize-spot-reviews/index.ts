@@ -1,10 +1,13 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { identifyCaller, isTrusted } from "../_shared/auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.23.0";
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+const SUMMARY_COOLDOWN_MS = 10 * 60 * 1000;
 
 serve(async (req: Request) => {
     if (req.method === 'OPTIONS') {
@@ -28,6 +31,29 @@ serve(async (req: Request) => {
         }
 
         const supabase = createClient(supabaseUrl, supabaseKey);
+
+        // Cost control: Gemini runs at most once per spot per cooldown for
+        // untrusted callers (anyone holding the public anon key); otherwise
+        // the stored summary is returned.
+        const { data: spot, error: spotError } = await supabase
+            .from("study_spots")
+            .select("id, vibe_summary, ai_tags, noise_level, ai_summary_updated_at")
+            .eq("id", spotId)
+            .maybeSingle();
+        if (spotError) throw spotError;
+        if (!spot) {
+            return new Response(JSON.stringify({ error: "Spot not found" }), {
+                status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+        }
+        const caller = await identifyCaller(req);
+        const last = spot.ai_summary_updated_at ? new Date(spot.ai_summary_updated_at).getTime() : 0;
+        if (!isTrusted(caller) && Date.now() - last < SUMMARY_COOLDOWN_MS) {
+            return new Response(JSON.stringify({
+                success: true, cached: true,
+                vibe_summary: spot.vibe_summary, ai_tags: spot.ai_tags, noise_level: spot.noise_level,
+            }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
 
         // Fetch latest 10 reviews for the spot
         const { data: reviews, error: fetchError } = await supabase
@@ -112,7 +138,8 @@ serve(async (req: Request) => {
             .update({
                 vibe_summary: aiOutput.vibe_summary,
                 ai_tags: aiOutput.ai_tags,
-                noise_level: aiOutput.noise_level
+                noise_level: aiOutput.noise_level,
+                ai_summary_updated_at: new Date().toISOString(),
             })
             .eq("id", spotId);
 

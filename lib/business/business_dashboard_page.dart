@@ -36,6 +36,7 @@ class _BusinessDashboardPageState extends ConsumerState<BusinessDashboardPage> {
       final data =
           await _supabase.from('study_spots').select().eq('owner_id', user.id);
 
+      if (!mounted) return;
       setState(() {
         _mySpots = (data as List).map((e) => StudySpot.fromJson(e)).toList();
         _isLoading = false;
@@ -239,8 +240,13 @@ class _BusinessDashboardPageState extends ConsumerState<BusinessDashboardPage> {
 
   Future<void> _pickImage() async {
     final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
-    if (image != null) {
+    final XFile? image = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 80,
+    );
+    if (image != null && mounted) {
       setState(() {
         _selectedImage = image;
       });

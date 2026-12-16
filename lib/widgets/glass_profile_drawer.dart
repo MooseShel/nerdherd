@@ -712,11 +712,11 @@ class _GlassProfileDrawerState extends ConsumerState<GlassProfileDrawer> {
                             icon: Icon(Icons.flag_outlined,
                                 size: 18,
                                 color: theme.textTheme.bodySmall?.color
-                                    ?.withOpacity(0.5)),
+                                    ?.withValues(alpha: 0.5)),
                             label: Text('Report',
                                 style: TextStyle(
                                     color: theme.textTheme.bodySmall?.color
-                                        ?.withOpacity(0.5),
+                                        ?.withValues(alpha: 0.5),
                                     fontSize: 12)),
                           ),
                         ],

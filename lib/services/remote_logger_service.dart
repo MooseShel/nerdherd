@@ -8,6 +8,26 @@ class RemoteLoggerService {
 
   RemoteLoggerService(this._supabase);
 
+  static const int maxFieldLength = 2000;
+
+  static final RegExp _jwtPattern = RegExp(r'eyJ[\w-]+\.[\w-]+\.[\w-]+');
+  static final RegExp _bearerPattern =
+      RegExp(r'(Bearer\s+)[A-Za-z0-9\-._~+/]+=*', caseSensitive: false);
+
+  /// Strips obvious credentials (JWTs, bearer tokens) and truncates to
+  /// [maxFieldLength] characters before anything leaves the device.
+  @visibleForTesting
+  static String? sanitize(String? input) {
+    if (input == null) return null;
+    var out = input
+        .replaceAll(_jwtPattern, '[jwt]')
+        .replaceAllMapped(_bearerPattern, (m) => '${m.group(1)}[redacted]');
+    if (out.length > maxFieldLength) {
+      out = '${out.substring(0, maxFieldLength)}...[truncated]';
+    }
+    return out;
+  }
+
   /// Send an error log to the Supabase database
   Future<void> logRemote({
     required String level,
@@ -21,9 +41,9 @@ class RemoteLoggerService {
       final logData = {
         'user_id': user?.id,
         'level': level,
-        'message': message,
-        'error_details': error?.toString(),
-        'stack_trace': stackTrace?.toString(),
+        'message': sanitize(message),
+        'error_details': sanitize(error?.toString()),
+        'stack_trace': sanitize(stackTrace?.toString()),
         'platform': kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
         'created_at': DateTime.now().toUtc().toIso8601String(),
       };

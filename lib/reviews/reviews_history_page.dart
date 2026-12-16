@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
@@ -183,7 +184,9 @@ class _ReviewsHistoryPageState extends State<ReviewsHistoryPage> {
                   CircleAvatar(
                     radius: 20,
                     backgroundImage: otherUser?.avatarUrl != null
-                        ? NetworkImage(otherUser!.avatarUrl!)
+                        ? ResizeImage(
+                            CachedNetworkImageProvider(otherUser!.avatarUrl!),
+                            width: 120)
                         : null,
                     child: otherUser?.avatarUrl == null
                         ? Text(otherUser?.fullName?.substring(0, 1) ?? "?")

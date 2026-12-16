@@ -13,7 +13,9 @@ ChatService chatService(Ref ref) {
   return ChatService(supabase);
 }
 
-@Riverpod(keepAlive: true)
+// Auto-dispose: realtime channels for a conversation are torn down as soon as
+// no chat screen is listening, instead of accumulating for every chat opened.
+@riverpod
 class ChatNotifier extends _$ChatNotifier {
   RealtimeChannel? _subscription;
   RealtimeChannel? _reactionSubscription;
@@ -24,6 +26,7 @@ class ChatNotifier extends _$ChatNotifier {
     if (myId == null) return [];
 
     final service = ref.read(chatServiceProvider);
+    final supabase = ref.read(supabaseClientProvider);
 
     // 1. Messages Subscription
     _subscription = service.subscribeToMessages(myId, otherUserId, (payload) {
@@ -104,8 +107,12 @@ class ChatNotifier extends _$ChatNotifier {
     });
 
     ref.onDispose(() {
-      _subscription?.unsubscribe();
-      _reactionSubscription?.unsubscribe();
+      final messagesChannel = _subscription;
+      final reactionsChannel = _reactionSubscription;
+      _subscription = null;
+      _reactionSubscription = null;
+      if (messagesChannel != null) supabase.removeChannel(messagesChannel);
+      if (reactionsChannel != null) supabase.removeChannel(reactionsChannel);
     });
 
     // Initial Fetch (20 items)
@@ -157,9 +164,10 @@ class ChatNotifier extends _$ChatNotifier {
 }
 
 // Typing Status Provider (Simple Stream)
-@Riverpod(keepAlive: true)
+@riverpod
 Stream<bool> typingStatus(Ref ref, String otherUserId) {
   final service = ref.watch(chatServiceProvider);
+  final supabase = ref.read(supabaseClientProvider);
   final myId = ref.watch(authStateProvider).value?.id;
   if (myId == null) return const Stream.empty();
 
@@ -176,7 +184,7 @@ Stream<bool> typingStatus(Ref ref, String otherUserId) {
   });
 
   ref.onDispose(() {
-    sub.unsubscribe();
+    supabase.removeChannel(sub);
     streamController.close();
   });
 
@@ -187,6 +195,7 @@ Stream<bool> typingStatus(Ref ref, String otherUserId) {
 @Riverpod(keepAlive: true)
 class TotalUnreadMessages extends _$TotalUnreadMessages {
   RealtimeChannel? _subscription;
+  Timer? _refetchDebounce;
 
   @override
   Future<int> build() async {
@@ -194,18 +203,27 @@ class TotalUnreadMessages extends _$TotalUnreadMessages {
     if (myId == null) return 0;
 
     final service = ref.read(chatServiceProvider);
+    final supabase = ref.read(supabaseClientProvider);
 
     // 1. Initial Count
     final count = await service.getUnreadCount(myId);
 
     // 2. Realtime Subscription
     _subscription = service.subscribeToUnreadCount(myId, (payload) {
-      // Re-fetch on any change involving us (Insert new msg, Update read status)
-      ref.invalidateSelf();
+      // Re-fetch on any change involving us (Insert new msg, Update read status).
+      // Debounced so a burst of message events causes a single refetch.
+      _refetchDebounce?.cancel();
+      _refetchDebounce = Timer(const Duration(milliseconds: 500), () {
+        ref.invalidateSelf();
+      });
     });
 
     ref.onDispose(() {
-      _subscription?.unsubscribe();
+      _refetchDebounce?.cancel();
+      _refetchDebounce = null;
+      final channel = _subscription;
+      _subscription = null;
+      if (channel != null) supabase.removeChannel(channel);
     });
 
     return count;

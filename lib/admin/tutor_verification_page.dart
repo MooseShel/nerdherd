@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/user_profile.dart';
@@ -126,7 +127,8 @@ class _TutorVerificationPageState extends State<TutorVerificationPage> {
           child: ExpansionTile(
             leading: CircleAvatar(
               backgroundImage: tutor.avatarUrl != null
-                  ? NetworkImage(tutor.avatarUrl!)
+                  ? ResizeImage(CachedNetworkImageProvider(tutor.avatarUrl!),
+                      width: 120)
                   : null,
               child: tutor.avatarUrl == null
                   ? Text(tutor.fullName?.substring(0, 1) ?? 'T')

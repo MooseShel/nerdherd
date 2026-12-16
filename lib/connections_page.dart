@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models/user_profile.dart';
@@ -200,6 +201,7 @@ class _ConnectionsPageState extends State<ConnectionsPage> {
       await supabase.from('connections').delete().eq('id', connectionId);
 
       // Remove from local list
+      if (!mounted) return;
       setState(() {
         _connections.removeWhere((c) => c.userId == user.userId);
         _applyFilter();
@@ -423,7 +425,8 @@ class _ConnectionsPageState extends State<ConnectionsPage> {
                 backgroundImage: conn.avatarUrl != null
                     ? (conn.avatarUrl!.startsWith('assets/')
                         ? AssetImage(conn.avatarUrl!) as ImageProvider
-                        : NetworkImage(conn.avatarUrl!))
+                        : ResizeImage(CachedNetworkImageProvider(conn.avatarUrl!),
+                            width: 180))
                     : null,
                 child: conn.avatarUrl == null
                     ? Icon(

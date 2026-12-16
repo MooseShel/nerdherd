@@ -152,6 +152,55 @@ class UniversityService {
     }
   }
 
+  /// Bulk enroll/unenroll in as few round trips as possible:
+  /// one DELETE ... IN (...), one multi-row INSERT, one profile sync.
+  Future<void> updateEnrollments(
+    String userId, {
+    Iterable<String> add = const [],
+    Iterable<String> remove = const [],
+  }) async {
+    final toAdd = add.toSet().toList();
+    final toRemove = remove.toSet().toList();
+    if (toAdd.isEmpty && toRemove.isEmpty) return;
+
+    try {
+      if (toRemove.isNotEmpty) {
+        await _supabase
+            .from('user_courses')
+            .delete()
+            .eq('user_id', userId)
+            .inFilter('course_id', toRemove);
+      }
+
+      if (toAdd.isNotEmpty) {
+        // Use INSERT (not upsert) to avoid triggering UPDATE RLS policies.
+        try {
+          await _supabase.from('user_courses').insert([
+            for (final cid in toAdd) {'user_id': userId, 'course_id': cid},
+          ]);
+        } on PostgrestException catch (e) {
+          if (e.code != '23505') rethrow;
+          // Some rows already exist, so the batch was rejected as a whole.
+          // Fall back to per-row inserts, ignoring duplicates.
+          for (final cid in toAdd) {
+            try {
+              await _supabase
+                  .from('user_courses')
+                  .insert({'user_id': userId, 'course_id': cid});
+            } on PostgrestException catch (e) {
+              if (e.code != '23505') rethrow;
+            }
+          }
+        }
+      }
+
+      await _syncProfileClasses(userId);
+    } catch (e) {
+      logger.error("Error updating enrollments", error: e);
+      rethrow;
+    }
+  }
+
   // Syncs the relation-based enrollments to the profile's text-array 'current_classes'
   Future<void> _syncProfileClasses(String userId) async {
     try {

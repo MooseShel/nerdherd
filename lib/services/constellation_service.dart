@@ -145,19 +145,25 @@ class ConstellationService {
         logger.info(
             '✨ Constellation: 🎯 Found ${topMatches.length} suitable matches!');
 
-        for (final item in topMatches) {
+        await Future.wait(topMatches.map((item) async {
           final candidate = item['candidate'] as UserProfile;
           final score = item['score'] as double;
 
           logger.info(
               '   -> Suggesting: ${candidate.fullName} (Score: ${score.toStringAsFixed(2)})');
 
-          await matchingService.suggestMatch(
-            otherUserId: candidate.userId,
-            matchType: 'constellation',
-            score: score,
-          );
-        }
+          try {
+            await matchingService.suggestMatch(
+              otherUserId: candidate.userId,
+              matchType: 'constellation',
+              score: score,
+            );
+          } catch (e) {
+            logger.error(
+                'Constellation: failed to suggest ${candidate.userId}',
+                error: e);
+          }
+        }));
       } else {
         logger.info('✨ Constellation: No suitable matches found this time.');
       }

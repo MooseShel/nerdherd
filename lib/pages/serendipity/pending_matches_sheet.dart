@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
@@ -149,7 +150,9 @@ class PendingMatchesSheet extends ConsumerWidget {
                 data: (profile) => CircleAvatar(
                   radius: 28,
                   backgroundImage: profile?.avatarUrl != null
-                      ? NetworkImage(profile!.avatarUrl!)
+                      ? ResizeImage(
+                          CachedNetworkImageProvider(profile!.avatarUrl!),
+                          width: 168)
                       : null,
                   child: profile?.avatarUrl == null
                       ? const Icon(Icons.person)
@@ -242,7 +245,9 @@ class PendingMatchesSheet extends ConsumerWidget {
                 data: (profile) => CircleAvatar(
                   radius: 28,
                   backgroundImage: profile?.avatarUrl != null
-                      ? NetworkImage(profile!.avatarUrl!)
+                      ? ResizeImage(
+                          CachedNetworkImageProvider(profile!.avatarUrl!),
+                          width: 168)
                       : null,
                   child: profile?.avatarUrl == null
                       ? const Icon(Icons.person)

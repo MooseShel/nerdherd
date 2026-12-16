@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/logger_service.dart';
@@ -124,6 +125,7 @@ class _RequestsPageState extends State<RequestsPage> {
 
       // 3. Update UI
       // Move from Pending to History locally
+      if (!mounted) return;
       setState(() {
         final req = _pendingRequests.firstWhere((r) => r['id'] == requestId);
         _pendingRequests.removeWhere((r) => r['id'] == requestId);
@@ -260,7 +262,10 @@ class _RequestsPageState extends State<RequestsPage> {
                   radius: 24,
                   backgroundColor: theme.dividerColor.withValues(alpha: 0.1),
                   backgroundImage:
-                      otherAvatar != null ? NetworkImage(otherAvatar) : null,
+                      otherAvatar != null
+                      ? ResizeImage(CachedNetworkImageProvider(otherAvatar),
+                          width: 144)
+                      : null,
                   child: otherAvatar == null
                       ? Icon(
                           otherIsTutor ? Icons.school : Icons.person,

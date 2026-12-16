@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/user_profile.dart';
@@ -152,7 +153,10 @@ class _UserManagementPageState extends State<UserManagementPage> {
                             onTap: () => _showUserDetails(user),
                             leading: CircleAvatar(
                               backgroundImage: user.avatarUrl != null
-                                  ? NetworkImage(user.avatarUrl!)
+                                  ? ResizeImage(
+                                      CachedNetworkImageProvider(
+                                          user.avatarUrl!),
+                                      width: 120)
                                   : null,
                               child: user.avatarUrl == null
                                   ? Text(user.fullName?.substring(0, 1) ?? 'U')
@@ -232,7 +236,9 @@ class _UserManagementPageState extends State<UserManagementPage> {
                 Center(
                   child: CircleAvatar(
                     radius: 40,
-                    backgroundImage: NetworkImage(user.avatarUrl!),
+                    backgroundImage: ResizeImage(
+                        CachedNetworkImageProvider(user.avatarUrl!),
+                        width: 240),
                   ),
                 ),
               const SizedBox(height: 16),

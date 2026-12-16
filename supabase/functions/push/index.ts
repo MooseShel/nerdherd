@@ -1,6 +1,20 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.23.0";
 import * as jose from 'https://deno.land/x/jose@v4.14.4/index.ts';
+import { identifyCaller, isTrusted } from "../_shared/auth.ts";
+
+// Notifications older than this are never pushed (blocks replaying old rows).
+const MAX_NOTIFICATION_AGE_MS = 10 * 60 * 1000;
+
+/** FCM `data` values must all be strings. */
+function stringifyData(data: Record<string, unknown> | null | undefined): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(data ?? {})) {
+        if (v === null || v === undefined) continue;
+        out[k] = typeof v === "string" ? v : JSON.stringify(v);
+    }
+    return out;
+}
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -177,19 +191,63 @@ serve(async (req: Request) => {
             });
         }
 
-        let targetUserId = payload.user_id;
-
-        // Support database webhooks which pass the record in 'record'
-        if (payload.record) targetUserId = payload.record.user_id;
-
-        if (!targetUserId) {
-            return new Response("Missing target user_id", { status: 400, headers: corsHeaders });
-        }
-
         // 3. Initialize Supabase Client
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
         const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
         const supabase = createClient(supabaseUrl, supabaseKey);
+
+        // SECURITY: the anon key ships in the app, so a request body can't be
+        // trusted. Untrusted callers (incl. the notifications DB trigger) may
+        // only point at a recent notification row; everything we send comes
+        // from that row in the database. Only the service role may push
+        // arbitrary content.
+        const caller = await identifyCaller(req);
+        const notificationId = payload?.record?.id;
+
+        let targetUserId: string | undefined;
+        let title: string;
+        let body: string;
+        let data: Record<string, string>;
+
+        if (notificationId) {
+            const { data: n, error: nError } = await supabase
+                .from("notifications")
+                .select("id, user_id, type, title, body, data, created_at")
+                .eq("id", notificationId)
+                .maybeSingle();
+            if (nError || !n) {
+                return new Response(JSON.stringify({ error: "Notification not found" }), {
+                    status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+                });
+            }
+            const age = Date.now() - new Date(n.created_at).getTime();
+            if (!isTrusted(caller) && !(age >= 0 && age <= MAX_NOTIFICATION_AGE_MS)) {
+                return new Response(JSON.stringify({ error: "Notification too old to push" }), {
+                    status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
+                });
+            }
+            targetUserId = n.user_id;
+            title = n.title || "New Notification";
+            body = n.body || "Tap to view details";
+            data = {
+                ...stringifyData(n.data),
+                ...(n.type ? { type: String(n.type) } : {}),
+                notification_id: String(n.id),
+            };
+        } else if (isTrusted(caller)) {
+            targetUserId = payload.user_id;
+            title = payload.title || "New Notification";
+            body = payload.body || "Tap to view details";
+            data = stringifyData(payload.data);
+        } else {
+            return new Response(JSON.stringify({ error: "Unauthorized" }), {
+                status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+        }
+
+        if (!targetUserId) {
+            return new Response("Missing target user_id", { status: 400, headers: corsHeaders });
+        }
 
         // 4. Fetch FCM Token
         const { data: profile, error: dbError } = await supabase
@@ -217,11 +275,6 @@ serve(async (req: Request) => {
 
         // 6. Build FCM Message
         const url = `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`;
-
-        // Extract content from payload
-        const title = payload.title || "New Notification";
-        const body = payload.body || "Tap to view details";
-        const data = payload.data || {};
 
         const messagePayload = {
             message: {

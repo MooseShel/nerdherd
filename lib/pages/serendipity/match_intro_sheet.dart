@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -317,7 +318,7 @@ class _MatchIntroSheetState extends ConsumerState<MatchIntroSheet> {
         border: Border.all(color: AppTheme.serendipityOrange, width: 3),
         image: url != null
             ? DecorationImage(
-                image: NetworkImage(url),
+                image: ResizeImage(CachedNetworkImageProvider(url), width: 240),
                 fit: BoxFit.cover,
               )
             : null,

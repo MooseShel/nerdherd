@@ -39,7 +39,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
       builder: (context, child) =>
           Theme(data: Theme.of(context), child: child!),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
     }
   }
@@ -51,7 +51,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
       builder: (context, child) =>
           Theme(data: Theme.of(context), child: child!),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedTime = picked);
     }
   }

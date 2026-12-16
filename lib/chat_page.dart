@@ -177,8 +177,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     HapticFeedback.mediumImpact();
     try {
       final picker = ImagePicker();
-      final image = await picker.pickImage(source: ImageSource.gallery);
-      if (image == null) return;
+      final image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
+      );
+      if (image == null || !mounted) return;
 
       setState(() => _isUploading = true);
 
