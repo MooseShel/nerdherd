@@ -1,4 +1,4 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import '../config/app_config.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'logger_service.dart';
 
@@ -11,7 +11,7 @@ class AiService {
   GenerativeModel? _embeddingModel;
 
   void _init() {
-    _apiKey = dotenv.env['GEMINI_API_KEY'];
+    _apiKey = appConfig.geminiApiKey;
     if (_apiKey == null || _apiKey!.isEmpty) {
       logger.warning(
           "⚠️ GEMINI_API_KEY is missing. AI features will be disabled.");

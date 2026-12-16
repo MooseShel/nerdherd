@@ -16,7 +16,6 @@ dependencies:
   google_fonts: ^6.1.0 # For the "modern typography" requirement
   image_picker: ^1.0.4
   logger: ^2.0.0
-  flutter_dotenv: ^5.1.0
   flutter_local_notifications: ^18.0.1
   flutter_riverpod: ^2.6.1
   riverpod_annotation: ^2.6.1
@@ -55,7 +54,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - .env
     - assets/images/
 
 flutter_launcher_icons:

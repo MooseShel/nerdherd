@@ -131,7 +131,7 @@ class NotificationService {
       }
 
       final fcmToken = await messaging.getToken();
-      logger.info('FCM Token: $fcmToken');
+      logger.debug('FCM token received');
 
       if (fcmToken != null) {
         await _saveTokenToDatabase(fcmToken);
@@ -393,6 +393,11 @@ class NotificationService {
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'user_id',
+            value: userId,
+          ),
           callback: (payload) {
             final notification = payload.newRecord;
             if (notification['user_id'] == userId) {

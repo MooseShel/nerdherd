@@ -80,8 +80,11 @@ class _WalletPageState extends ConsumerState<WalletPage> {
           FilledButton(
             onPressed: () {
               final amount = double.tryParse(amountController.text);
-              if (amount != null && amount > 0) {
+              if (amount != null && amount >= 1 && amount <= 500) {
                 Navigator.pop(context, amount);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Enter an amount between \$1 and \$500')));
               }
             },
             child: const Text('Deposit'),

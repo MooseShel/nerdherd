@@ -129,25 +129,36 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
           setState(() => _isLoading = false);
           return;
         }
-
-        // This will throw if insufficient funds (double check)
-        await ref.read(paymentServiceProvider).processPayment(
-            user.id,
-            widget.tutorId,
-            cost,
-            "Booking with ${widget.tutorName} (${start.toString().split('.')[0]})");
       }
 
-      await Supabase.instance.client.from('appointments').insert({
-        'host_id': widget.tutorId,
-        'attendee_id': user.id,
-        'start_time': start.toUtc().toIso8601String(),
-        'end_time': end.toUtc().toIso8601String(),
-        'status': 'pending',
-        'message': _messageController.text.trim(),
-        'price': cost,
-        'is_paid': cost > 0,
-      });
+      // 1. Create the booking unpaid. 2. Pay for it server-side (the RPC
+      // moves the money and flips is_paid atomically). If payment fails the
+      // booking is cancelled, so no money ever needs to be clawed back.
+      final appt = await Supabase.instance.client
+          .from('appointments')
+          .insert({
+            'host_id': widget.tutorId,
+            'attendee_id': user.id,
+            'start_time': start.toUtc().toIso8601String(),
+            'end_time': end.toUtc().toIso8601String(),
+            'status': 'pending',
+            'message': _messageController.text.trim(),
+            'price': cost,
+          })
+          .select('id')
+          .single();
+      final appointmentId = appt['id'] as String;
+
+      if (cost > 0) {
+        try {
+          await ref.read(paymentServiceProvider).payAppointment(appointmentId);
+        } catch (payError) {
+          await Supabase.instance.client
+              .from('appointments')
+              .update({'status': 'cancelled'}).eq('id', appointmentId);
+          rethrow;
+        }
+      }
 
       if (mounted) {
         Navigator.pop(context, true); // Success
@@ -161,53 +172,23 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
       }
     } catch (e) {
       logger.error("Booking error", error: e);
-      // ROLLBACK: If payment was made but booking failed, refund immediately
-      if (cost > 0) {
-        try {
-          // Reverse: Tutor pays Student back
-          await ref.read(paymentServiceProvider).processPayment(
-              widget.tutorId,
-              user.id,
-              cost,
-              "Auto-refund: Booking failed (${e.toString().split(':')[0]})");
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                  content: const Text(
-                      'Booking failed from server, but you have been refunded.'),
-                  backgroundColor: Theme.of(context).colorScheme.secondary),
-            );
-          }
-        } catch (refundError) {
-          logger.error("CRITICAL: Refund failed after booking error",
-              error: refundError);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                  content: const Text(
-                      'CRITICAL: Booking failed AND refund failed. Please contact support.'),
-                  backgroundColor: Theme.of(context).colorScheme.error),
-            );
-          }
-        }
-      } else {
-        if (mounted) {
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              backgroundColor: Theme.of(context).cardTheme.color,
-              title: const Text("Booking Failed"),
-              content: SelectableText("Error: ${e.toString()}"),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text("Cancel",
-                      style: TextStyle(color: Theme.of(context).disabledColor)),
-                ),
-              ],
-            ),
-          );
-        }
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Theme.of(context).cardTheme.color,
+            title: const Text("Booking Failed"),
+            content: SelectableText(
+                "Error: ${e.toString()}\n\nYou have not been charged."),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text("Close",
+                    style: TextStyle(color: Theme.of(context).disabledColor)),
+              ),
+            ],
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);

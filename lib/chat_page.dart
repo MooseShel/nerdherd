@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'services/chat_service.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -29,6 +30,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   bool _isLoadingMore = false;
   bool _isUploading = false;
   Timer? _typingTimer;
+  // Cached so dispose() can clear the typing flag without touching ref.
+  ChatService? _typingService;
+  String? _typingMyId;
+  bool _typingSent = false;
 
   bool _isConnected = false;
   bool _isCheckingConnection = true;
@@ -78,6 +83,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     _scrollController.dispose();
     _focusNode.dispose();
     _typingTimer?.cancel();
+    // Clear our "typing…" indicator so the other user isn't left seeing it.
+    if (_typingSent && _typingMyId != null) {
+      _typingService?.updateTypingStatus(
+          _typingMyId!, widget.otherUser.userId, false);
+    }
     super.dispose();
   }
 
@@ -219,6 +229,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final myId = ref.read(authStateProvider).value?.id;
     if (myId == null) return;
     final service = ref.read(chatServiceProvider);
+    _typingService = service;
+    _typingMyId = myId;
+    _typingSent = isTyping;
     await service.updateTypingStatus(myId, widget.otherUser.userId, isTyping);
   }
 

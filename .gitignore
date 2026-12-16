@@ -44,3 +44,20 @@ app.*.map.json
 /android/app/release
 
 supabase/.temp/
+
+# Secrets & signing material — never commit
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+*.jks
+*.keystore
+key.properties
+
+# Large local binaries
+supabase.exe
+supabase.tar.gz
+
+# Android build output
+/android/build/

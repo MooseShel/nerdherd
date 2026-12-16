@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nerd_herd/services/logger_service.dart';
 import 'package:logger/logger.dart';
 import 'package:nerd_herd/providers/auth_provider.dart' as app_auth;
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'unit/providers/auth_provider_test.mocks.dart';
 import 'package:mockito/mockito.dart';
@@ -30,7 +29,6 @@ void main() {
   setUpAll(() async {
     logger.initialize(output: SilentOutput());
     SharedPreferences.setMockInitialValues({'theme_mode': 'light'});
-    dotenv.testLoad(fileInput: 'DEBUG=false');
 
     // Initialize dummy Supabase to prevent static access crash in NotificationService
     await supabase.Supabase.initialize(

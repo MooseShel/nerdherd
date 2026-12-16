@@ -68,9 +68,27 @@ Deno.serve(async (req) => {
   // MAIN PAYMENT/SETUP LOGIC
   // -------------------------------------------------------------
   try {
-    const { amount, currency = 'usd', customer_email, description, user_id, mode = 'payment' } = await req.json()
+    const { amount, currency = 'usd', description, mode = 'payment' } = await req.json()
 
-    if (!user_id) throw new Error('User ID is required')
+    // SECURITY: identity comes from the caller's verified JWT, never the request body.
+    const authHeader = req.headers.get('Authorization') ?? ''
+    const jwt = authHeader.replace(/^Bearer\s+/i, '')
+    const { data: { user }, error: authError } = await supabase.auth.getUser(jwt)
+    if (authError || !user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 401,
+      })
+    }
+    const user_id = user.id
+    const customer_email = user.email
+
+    if (amount !== undefined && amount !== null) {
+      const n = Number(amount)
+      if (!Number.isFinite(n) || n < 1 || n > 500) {
+        throw new Error('Amount must be between 1 and 500')
+      }
+    }
 
     // 1. GET OR CREATE STRIPE CUSTOMER
     const customerId = await getOrCreateCustomer(user_id, customer_email)

@@ -70,7 +70,7 @@ class ChatNotifier extends _$ChatNotifier {
     });
 
     // 2. Reactions Subscription
-    _reactionSubscription = service.subscribeToReactions((payload) {
+    _reactionSubscription = service.subscribeToReactions('$myId:$otherUserId', (payload) {
       if (state.value == null) return;
       final currentList = List<Map<String, dynamic>>.from(state.value!);
 

@@ -148,26 +148,36 @@ class _TutorVerificationPageState extends State<TutorVerificationPage> {
                       const Text('Verification Document:',
                           style: TextStyle(fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: GestureDetector(
-                          onTap: () {
-                            // Show full screen image
-                            showDialog(
-                              context: context,
-                              builder: (context) => Dialog(
-                                child: Image.network(
-                                    tutor.verificationDocumentUrl!),
-                              ),
+                      FutureBuilder<String>(
+                        future: _signedDocUrl(tutor.verificationDocumentUrl!),
+                        builder: (context, snap) {
+                          if (!snap.hasData) {
+                            return SizedBox(
+                              height: 200,
+                              child: Center(
+                                  child: snap.hasError
+                                      ? const Text('Could not load document')
+                                      : const CircularProgressIndicator()),
                             );
-                          },
-                          child: Image.network(
-                            tutor.verificationDocumentUrl!,
-                            height: 200,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
+                          }
+                          final url = snap.data!;
+                          return ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: GestureDetector(
+                              onTap: () => showDialog(
+                                context: context,
+                                builder: (context) =>
+                                    Dialog(child: Image.network(url)),
+                              ),
+                              child: Image.network(
+                                url,
+                                height: 200,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                     const SizedBox(height: 16),
@@ -200,6 +210,21 @@ class _TutorVerificationPageState extends State<TutorVerificationPage> {
         );
       },
     );
+  }
+
+  /// The verification_docs bucket is private: resolve the stored value
+  /// (a storage path, or a legacy public URL) to a short-lived signed URL.
+  Future<String> _signedDocUrl(String stored) {
+    const marker = '/verification_docs/';
+    var path = stored;
+    final idx = stored.indexOf(marker);
+    if (idx != -1) {
+      path = Uri.decodeComponent(
+          stored.substring(idx + marker.length).split('?').first);
+    }
+    return supabase.storage
+        .from('verification_docs')
+        .createSignedUrl(path, 60 * 10);
   }
 
   Widget _infoRow(String label, String value) {

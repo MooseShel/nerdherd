@@ -1,0 +1,102 @@
+name: iOS Release (TestFlight)
+
+# Replaces codemagic.yaml. Run manually from the Actions tab, or push a tag like v2.2.1.
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload to App Store Connect / TestFlight"
+        type: boolean
+        default: true
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: ios-release
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.38.9"
+  BUNDLE_ID: com.nerdherd.app
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: production   # add required reviewers in repo settings if desired
+    env:
+      # Read by codemagic-cli-tools (github.com/codemagic-ci-cd/cli-tools)
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+      CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Codemagic CLI tools
+        run: pip install codemagic-cli-tools
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Create config from secret
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE_CONTENT }}
+        run: |
+          if [ -z "$ENV_FILE_CONTENT" ]; then echo "::error::ENV_FILE_CONTENT secret is not set"; exit 1; fi
+          printf '%s\n' "$ENV_FILE_CONTENT" > .env
+
+      - name: Set up keychain & signing
+        run: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+
+      - name: Compute build number
+        env:
+          APP_STORE_APP_ID: ${{ vars.APP_STORE_APP_ID }}
+        run: |
+          LATEST=0
+          if [ -n "$APP_STORE_APP_ID" ]; then
+            LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APP_ID" --platform IOS 2>/dev/null || echo 0)
+          fi
+          PUBSPEC=$(grep '^version:' pubspec.yaml | sed 's/.*+//')
+          NEXT=$(( (LATEST > PUBSPEC ? LATEST : PUBSPEC) + 1 ))
+          echo "BUILD_NUMBER=$NEXT" >> "$GITHUB_ENV"
+          echo "Build number: $NEXT"
+
+      - run: flutter pub get
+      - run: cd ios && pod install --repo-update
+
+      - name: Build IPA
+        run: |
+          flutter build ipa --release \
+            --build-number="$BUILD_NUMBER" \
+            --dart-define-from-file=.env \
+            --obfuscate --split-debug-info=build/debug-info \
+            --export-options-plist="$HOME/export_options.plist"
+
+      - name: Upload to App Store Connect
+        if: github.event_name == 'push' || inputs.upload
+        run: app-store-connect publish --path build/ios/ipa/*.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-release-${{ env.BUILD_NUMBER }}
+          path: |
+            build/ios/ipa/*.ipa
+            build/debug-info/
+          retention-days: 30
+
+      - name: Clean up keychain & config
+        if: always()
+        run: |
+          rm -f .env
+          keychain use-login || true

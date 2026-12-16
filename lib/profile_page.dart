@@ -398,8 +398,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             fileOptions: FileOptions(contentType: image.mimeType),
           );
 
-      final docUrl =
-          supabase.storage.from('verification_docs').getPublicUrl(fileName);
+      // Private bucket: store the object path; admins resolve a signed URL.
+      final docUrl = fileName;
 
       setState(() {
         _verificationDocUrl = docUrl;
@@ -836,18 +836,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                               const Text('Verification Document:',
                                   style: TextStyle(fontSize: 12)),
                               const SizedBox(height: 8),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: CachedNetworkImage(
-                                  imageUrl: _verificationDocUrl!,
-                                  height: 100,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                  placeholder: (context, url) => const Center(
-                                      child: CircularProgressIndicator()),
-                                  errorWidget: (context, url, error) =>
-                                      const Icon(Icons.error),
-                                ),
+                              const Row(
+                                children: [
+                                  Icon(Icons.verified_user_outlined, size: 18),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                        'Uploaded privately. Only you and admins can view it.',
+                                        style: TextStyle(fontSize: 12)),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 12),
                             ],

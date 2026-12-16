@@ -230,20 +230,9 @@ class PaymentService {
         throw Exception('Insufficient funds');
       }
 
-      await Future.delayed(const Duration(seconds: 2));
-
-      // 1. Log transaction
-      await _supabase.from('transactions').insert({
-        'user_id': user.id,
-        'amount': -amount, // Negative for withdrawal
-        'type': 'withdrawal',
-        'description': 'Withdrawal to Bank Account',
-      });
-
-      // 2. Update balance
-      await _supabase.from('profiles').update({
-        'wallet_balance': currentBalance - amount,
-      }).eq('user_id', user.id);
+      // Server-side RPC: checks balance, debits wallet and logs the
+      // transaction atomically. Clients can no longer write wallet_balance.
+      await _supabase.rpc('request_withdrawal', params: {'p_amount': amount});
 
       return true;
     } catch (e) {
@@ -326,41 +315,27 @@ class PaymentService {
     }
   }
 
-  /// Refund a payment for an appointment (Tutor -> Student)
+  /// Pay for an appointment the current user booked (server-side RPC).
+  Future<void> payAppointment(String appointmentId) async {
+    try {
+      await _supabase.rpc('pay_appointment',
+          params: {'p_appointment_id': appointmentId});
+    } catch (e) {
+      if (e.toString().contains('Insufficient funds')) {
+        throw Exception('Insufficient funds in wallet.');
+      }
+      throw Exception('Payment failed: $e');
+    }
+  }
+
+  /// Refund a paid appointment (either party may trigger it). The server
+  /// reverses the original split exactly and marks the appointment unpaid.
   Future<bool> refundPayment(String appointmentId) async {
     try {
-      // Fetch appointment details
-      final apptData = await _supabase
-          .from('appointments')
-          .select()
-          .eq('id', appointmentId)
-          .single();
-
-      final price = (apptData['price'] as num?)?.toDouble() ?? 0.0;
-      final isPaid = apptData['is_paid'] as bool? ?? false;
-      final hostId = apptData['host_id'] as String;
-      final attendeeId = apptData['attendee_id'] as String;
-
-      if (!isPaid || price <= 0) return true; // Nothing to refund
-
-      // Reverse transaction: Host (Tutor) pays back Attendee (Student)
-      // We use the same RPC function.
-      await _supabase.rpc('process_payment', params: {
-        'p_sender_id': hostId,
-        'p_receiver_id': attendeeId,
-        'p_amount': price,
-        'p_description': 'Refund: Cancelled/Declined Session',
-      });
-
-      // Update appointment to unpaid status
-      await _supabase.from('appointments').update({
-        'is_paid': false,
-        // We leave price reference but mark unpaid
-      }).eq('id', appointmentId);
-
+      await _supabase.rpc('refund_appointment',
+          params: {'p_appointment_id': appointmentId});
       return true;
     } catch (e) {
-      // logger.error("Refund error", error: e); // Assuming logger is available or just silence it safely
       return false;
     }
   }

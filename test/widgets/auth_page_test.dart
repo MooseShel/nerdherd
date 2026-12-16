@@ -105,7 +105,7 @@ void main() {
 
       expect(find.text('Nerd Herd'), findsOneWidget);
       expect(find.text('Academic velocity.'), findsOneWidget);
-      expect(find.byIcon(Icons.hub_rounded), findsOneWidget);
+      expect(find.byType(Image), findsWidgets);
     });
   });
 }

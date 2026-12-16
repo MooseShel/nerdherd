@@ -128,12 +128,34 @@ class ChatService {
   }
 
   // 6. Subscriptions
+  // Realtime filters are applied server-side so each client only receives
+  // rows that involve it (previously every message in the app was streamed
+  // to every open chat). DELETE events can't be filtered by Supabase, so they
+  // get their own unfiltered binding.
   RealtimeChannel subscribeToMessages(String myId, String otherId,
       void Function(PostgresChangePayload) callback) {
-    return _supabase
-        .channel('messages:$otherId')
+    var channel = _supabase.channel('messages:$myId:$otherId');
+    for (final column in ['receiver_id', 'sender_id']) {
+      for (final event in [
+        PostgresChangeEvent.insert,
+        PostgresChangeEvent.update
+      ]) {
+        channel = channel.onPostgresChanges(
+          event: event,
+          schema: 'public',
+          table: 'messages',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: column,
+            value: myId,
+          ),
+          callback: callback,
+        );
+      }
+    }
+    return channel
         .onPostgresChanges(
-          event: PostgresChangeEvent.all,
+          event: PostgresChangeEvent.delete,
           schema: 'public',
           table: 'messages',
           callback: callback,
@@ -144,21 +166,27 @@ class ChatService {
   RealtimeChannel subscribeToTyping(String myId, String otherId,
       void Function(PostgresChangePayload) callback) {
     return _supabase
-        .channel('typing:$otherId')
+        .channel('typing:$myId:$otherId')
         .onPostgresChanges(
-          event: PostgresChangeEvent
-              .all, // Listen for insert and update (for upsert)
+          event: PostgresChangeEvent.all, // insert + update (upsert)
           schema: 'public',
           table: 'typing_status',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'chat_with',
+            value: myId,
+          ),
           callback: callback,
         )
         .subscribe();
   }
 
+  /// Topic must be unique per conversation: several open chats sharing one
+  /// topic name on the same socket would knock each other off.
   RealtimeChannel subscribeToReactions(
-      void Function(PostgresChangePayload) callback) {
+      String conversationKey, void Function(PostgresChangePayload) callback) {
     return _supabase
-        .channel('reactions')
+        .channel('reactions:$conversationKey')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
@@ -171,13 +199,12 @@ class ChatService {
   // 7. Global Unread Count
   Future<int> getUnreadCount(String myId) async {
     try {
-      final response = await _supabase
+      // Server-side count instead of downloading every unread row.
+      return await _supabase
           .from('messages')
-          .select('id')
+          .count(CountOption.exact)
           .eq('receiver_id', myId)
           .isFilter('read_at', null);
-
-      return response.length;
     } catch (e) {
       logger.error("ChatService: Error getting unread count", error: e);
       return 0;
@@ -192,6 +219,11 @@ class ChatService {
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'messages',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'receiver_id',
+            value: myId,
+          ),
           // We filter in the callback or here if possible.
           // Supabase Realtime filters are limited, so we handle relevance in the provider/service.
           callback: (payload) {
