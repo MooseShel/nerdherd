@@ -58,14 +58,9 @@ class AppConfig {
   String? get testUserPassword =>
       kDebugMode && _testUserPassword.isNotEmpty ? _testUserPassword : null;
 
-  // Stripe publishable keys are designed to be public.
-  static const String _kFallBackStripeKey =
-      'pk_live_51StKjGIGVw8ZsVOV5QaVMtdk0Op7VLS5NrwzWVaf4LqspvOatT64VJYapCYLq7P2iiIt2PcIGQpir3V7IVBGtkis00bgnfZp9r';
-
-  /// Stripe Publishable Key
-  String get stripePublishableKey => _stripePublishableKey.isNotEmpty
-      ? _stripePublishableKey
-      : _kFallBackStripeKey;
+  /// Stripe publishable key, supplied via --dart-define-from-file=.env.
+  /// Empty when unset; the stripe-payment function also returns it.
+  String get stripePublishableKey => _stripePublishableKey;
 }
 
 // Global config instance

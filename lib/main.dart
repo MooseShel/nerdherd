@@ -61,11 +61,15 @@ Future<void> main() async {
     // Initialize Stripe (Skip on Web - flutter_stripe uses Platform internally)
     // Initialize Stripe
     logger.info('💳 Initializing Stripe...');
-    Stripe.publishableKey = appConfig.stripePublishableKey;
-    if (!kIsWeb) {
-      await Stripe.instance.applySettings();
+    if (appConfig.stripePublishableKey.isNotEmpty) {
+      Stripe.publishableKey = appConfig.stripePublishableKey;
+      if (!kIsWeb) {
+        await Stripe.instance.applySettings();
+      }
+      logger.info('✅ Stripe initialized');
+    } else {
+      logger.warning('⚠️ STRIPE_PUBLISHABLE_KEY not set; Stripe deferred');
     }
-    logger.info('✅ Stripe initialized');
 
     // Initialize Supabase with config
     logger.info('🗄️ Initializing Supabase...');
