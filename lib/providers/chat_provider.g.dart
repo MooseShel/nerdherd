@@ -173,7 +173,7 @@ class _TypingStatusProviderElement extends StreamProviderElement<bool>
   String get otherUserId => (origin as TypingStatusProvider).otherUserId;
 }
 
-String _$chatNotifierHash() => r'824461600917646b8b263dcabba2c4f57a2f932c';
+String _$chatNotifierHash() => r'25487b430562499d0d5bb961670b71185e31beb5';
 
 abstract class _$ChatNotifier
     extends BuildlessAsyncNotifier<List<Map<String, dynamic>>> {

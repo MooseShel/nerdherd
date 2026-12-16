@@ -92,22 +92,57 @@ class BlockedUsers extends _$BlockedUsers {
   }
 }
 
-// 5. Peers Provider (Reactive to Blocking)
+// 5. Peers Provider
+// Fetches only nearby, recently active users via the get_nearby_peers RPC
+// (previously the whole profiles table was streamed to every client).
+// Refreshes when the search center changes and every [_refreshInterval].
 @Riverpod(keepAlive: true)
-Stream<List<UserProfile>> peers(Ref ref) async* {
-  final service = ref.watch(mapServiceProvider);
-  final blockedAsync = ref.watch(blockedUsersProvider);
+class Peers extends _$Peers {
+  static const _refreshInterval = Duration(seconds: 30);
+  LatLng? _center;
+  Timer? _timer;
+  bool _inFlight = false;
 
-  // Default to empty set if loading/error, but ideally we wait or handle it.
-  // For smooth UI, we can start with empty set.
-  final blockedIds = blockedAsync.value ?? <String>{};
+  @override
+  Future<List<UserProfile>> build() async {
+    // Rebuild (and re-filter) when the block list changes.
+    ref.watch(blockedUsersProvider);
+    _timer?.cancel();
+    _timer = Timer.periodic(_refreshInterval, (_) => _refresh());
+    ref.onDispose(() => _timer?.cancel());
+    final center = _center;
+    if (center == null) return [];
+    return _fetch(center);
+  }
 
-  // We yield a transformed stream that filters based on the *current* blocked list.
-  // Note: If blockedIds changes, this provider rebuilds, restarting the stream.
-  // This is acceptable for blocking actions (rare).
-  // Ideally, we'd combine streams, but restarting is simpler and robust.
+  /// Set the point to search around (user location or "search this area").
+  Future<void> setCenter(LatLng center) async {
+    _center = center;
+    await _refresh(force: true);
+  }
 
-  yield* service.getPeersStream().map((list) {
-    return list.where((u) => !blockedIds.contains(u.userId)).toList();
-  });
+  Future<void> _refresh({bool force = false}) async {
+    final center = _center;
+    if (center == null || (_inFlight && !force)) return;
+    try {
+      final peers = await _fetch(center);
+      state = AsyncValue.data(peers);
+    } catch (e, st) {
+      // Keep showing the last good result on transient network errors.
+      if (!state.hasValue) state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<List<UserProfile>> _fetch(LatLng center) async {
+    _inFlight = true;
+    try {
+      final service = ref.read(mapServiceProvider);
+      final blockedIds =
+          ref.read(blockedUsersProvider).value ?? const <String>{};
+      final peers = await service.fetchNearbyPeers(center);
+      return peers.where((u) => !blockedIds.contains(u.userId)).toList();
+    } finally {
+      _inFlight = false;
+    }
+  }
 }

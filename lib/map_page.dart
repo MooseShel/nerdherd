@@ -213,9 +213,10 @@ class _MapPageState extends ConsumerState<MapPage> {
 
     try {
       // Use Provider
-      await ref
-          .read(studySpotsProvider.notifier)
-          .search(target, radius: radius);
+      await Future.wait([
+        ref.read(studySpotsProvider.notifier).search(target, radius: radius),
+        ref.read(peersProvider.notifier).setCenter(target),
+      ]);
 
       // Local state update handled by ref.listen in build()
       if (mounted) {

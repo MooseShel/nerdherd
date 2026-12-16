@@ -38,22 +38,6 @@ final userLocationProvider = StreamProvider<LatLng>.internal(
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef UserLocationRef = StreamProviderRef<LatLng>;
-String _$peersHash() => r'a97cb26f36b91a84a9deee1793f74772536bc484';
-
-/// See also [peers].
-@ProviderFor(peers)
-final peersProvider = StreamProvider<List<UserProfile>>.internal(
-  peers,
-  name: r'peersProvider',
-  debugGetCreateSourceHash:
-      const bool.fromEnvironment('dart.vm.product') ? null : _$peersHash,
-  dependencies: null,
-  allTransitiveDependencies: null,
-);
-
-@Deprecated('Will be removed in 3.0. Use Ref instead')
-// ignore: unused_element
-typedef PeersRef = StreamProviderRef<List<UserProfile>>;
 String _$studySpotsHash() => r'180bb902b963f79f159217a949a34698da0b1447';
 
 /// See also [StudySpots].
@@ -84,5 +68,19 @@ final blockedUsersProvider =
 );
 
 typedef _$BlockedUsers = AsyncNotifier<Set<String>>;
+String _$peersHash() => r'88d5e37e7604d7f0dd4cf4207ccec371054d8e3b';
+
+/// See also [Peers].
+@ProviderFor(Peers)
+final peersProvider = AsyncNotifierProvider<Peers, List<UserProfile>>.internal(
+  Peers.new,
+  name: r'peersProvider',
+  debugGetCreateSourceHash:
+      const bool.fromEnvironment('dart.vm.product') ? null : _$peersHash,
+  dependencies: null,
+  allTransitiveDependencies: null,
+);
+
+typedef _$Peers = AsyncNotifier<List<UserProfile>>;
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

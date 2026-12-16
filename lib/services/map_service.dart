@@ -38,35 +38,18 @@ class MapService {
     }
   }
 
-  // 2. Subscribe to Peers with Blocking Filter
-  Stream<List<UserProfile>> getPeersStream() async* {
-    final myId = _supabase.auth.currentUser?.id;
-
-    // Initial blocked list fetch
-    final blockedListWrapper = {'ids': <String>{}};
-    if (myId != null) {
-      final blocked = await _supabase
-          .from('blocked_users')
-          .select('blocked_id')
-          .eq('blocker_id', myId);
-      blockedListWrapper['ids'] =
-          (blocked as List).map((e) => e['blocked_id'] as String).toSet();
-    }
-
-    // Stream profiles
-    final stream = _supabase.from('profiles').stream(
-        primaryKey: ['user_id']).order('last_updated', ascending: false);
-
-    await for (final data in stream) {
-      // Re-fetch blocks occasionally? For now, we rely on local state or simplified flow.
-      // Ideally, we'd combine streams, but for MVP:
-      final blockedIds = blockedListWrapper['ids']!;
-
-      yield data
-          .map((e) => UserProfile.fromJson(e))
-          .where((u) => u.userId != myId && !blockedIds.contains(u.userId))
-          .toList();
-    }
+  // 2. Nearby peers (server-side radius + recency filter, public columns only)
+  Future<List<UserProfile>> fetchNearbyPeers(LatLng center,
+      {int radiusMeters = 20000, int limit = 200}) async {
+    final rows = await _supabase.rpc('get_nearby_peers', params: {
+      'p_lat': center.latitude,
+      'p_long': center.longitude,
+      'p_radius_m': radiusMeters,
+      'p_limit': limit,
+    });
+    return (rows as List)
+        .map((e) => UserProfile.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
   }
 
   // 3. Update Location
