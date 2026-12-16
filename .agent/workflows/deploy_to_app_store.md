@@ -1,25 +1,28 @@
 ---
-description: How to release the app to the App Store using Codemagic and App Store Connect
+description: How to release the app to the App Store using GitHub Actions and App Store Connect
 ---
 
 # Deploy to App Store
 
 This workflow guides you through triggering a Cloud Build, submitting to TestFlight, and releasing to the App Store.
 
-## 1. Trigger the Build (Codemagic)
-1.  **Login** to [Codemagic](https://codemagic.io/).
-2.  Navigate to the **Nerd Herd** application.
-3.  Click **Start new build**.
-4.  Select the **Release / App Store** workflow (ensure it points to the `master` branch we just pushed).
-5.  Click **Start build**.
-    *   *Codemagic will compile the app, sign it with your certificates, and upload the `.ipa` directly to App Store Connect.*
-    *   *Wait for the build to finish (typically 15-30 mins).*
+## 1. Trigger the Build (GitHub Actions)
+Releases run on GitHub Actions (`.github/workflows/ios-release.yml`); setup is in `docs/CI_SETUP.md`.
+
+Either:
+*   **GitHub website**: repo -> **Actions** -> **iOS Release (TestFlight)** -> **Run workflow** (branch `master`, "Upload" checked), or
+*   **Command line**: `gh workflow run ios-release.yml --ref master -f upload=true`, or
+*   **Tag**: `git tag v2.2.1 && git push origin v2.2.1`
+
+*   *The workflow signs the app, builds the IPA with the latest stable Xcode, sets the build number to the latest TestFlight build + 1, and uploads to App Store Connect.*
+*   *Wait for it to finish (typically 20-40 mins, plus queue time for macOS runners). Watch with `gh run watch`.*
+*   *Before releasing a build that depends on new Supabase migrations or edge functions, apply/deploy those first.*
 
 ## 2. Verify in App Store Connect
 1.  **Login** to [App Store Connect](https://appstoreconnect.apple.com/).
 2.  Go to **My Apps** -> **Nerd Herd**.
 3.  Click on the **TestFlight** tab at the top.
-4.  You should see your new version (e.g., `1.0.0 (50)`) processing or ready.
+4.  You should see your new version (e.g., `2.2.0 (61)`) processing or ready.
     *   *If "Missing Compliance", click "Manage" -> Answer "No" to the encryption questions (since you are using standard HTTPS).*
 
 ## 3. Submit for Review
@@ -28,7 +31,7 @@ This workflow guides you through triggering a Cloud Build, submitting to TestFli
 3.  **Build Section**:
     *   Scroll down to the "Build" section.
     *   Click **Add Build**.
-    *   Select the build `1.0.0 (50)` you just verified in TestFlight.
+    *   Select the build (e.g. `2.2.0 (61)`) you just verified in TestFlight.
     *   Click **Done**.
 4.  **Metadata Check**:
     *   Ensure all screenshots, description, keywords, and support URL are filled out.
