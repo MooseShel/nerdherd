@@ -28,41 +28,8 @@ Deno.serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
-  // -------------------------------------------------------------
-  // WEBHOOK HANDLER (Unchanged mostly)
-  // -------------------------------------------------------------
-  if (req.method === 'POST' && path.endsWith('/webhook')) {
-    const signature = req.headers.get('stripe-signature')
-    if (!signature) return new Response('No signature', { status: 400 })
-
-    try {
-      const body = await req.text()
-      const event = stripe.webhooks.constructEvent(
-        body,
-        signature,
-        Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? ''
-      )
-      console.log(`🔔 Webhook received: ${event.type}`)
-
-      if (event.type === 'payment_intent.succeeded') {
-        const paymentIntent = event.data.object
-        const { user_id, amount_raw } = paymentIntent.metadata
-        if (user_id && amount_raw) {
-          console.log(`💰 Crediting user ${user_id} with ${amount_raw}`)
-          const { error } = await supabase.rpc('handle_successful_payment', {
-            p_user_id: user_id,
-            p_amount: parseFloat(amount_raw),
-            p_stripe_id: paymentIntent.id
-          })
-          if (error) console.error('Error updating wallet via RPC:', error)
-        }
-      }
-      return new Response(JSON.stringify({ received: true }), { headers: { 'Content-Type': 'application/json' }, status: 200 })
-    } catch (err) {
-      console.error(`❌ Webhook Error: ${err.message}`)
-      return new Response(`Webhook Error: ${err.message}`, { status: 400 })
-    }
-  }
+  // Stripe webhooks are handled by the separate `stripe-webhook` function
+  // (verify_jwt = false, authenticated by Stripe-Signature).
 
   // -------------------------------------------------------------
   // MAIN PAYMENT/SETUP LOGIC
