@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [master]
+    tags: ['v*']
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -41,6 +42,9 @@ jobs:
   ios-build:
     name: iOS build (unsigned)
     needs: analyze-test
+    # macOS runners are scarce/slow to acquire: check iOS on PRs, version
+    # tags and manual runs only, not on every push to master.
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
