@@ -289,7 +289,18 @@ DROP POLICY IF EXISTS "Allow simulation updates" ON public.profiles;
 DROP POLICY IF EXISTS "Allow simulation inserts" ON public.profiles;
 
 -- Profiles readable only by signed-in users (was: everyone, incl. anon).
-DROP POLICY IF EXISTS "Public profiles are viewable by everyone." ON public.profiles;
+-- Drop every wide-open SELECT policy whatever it is named (policies are
+-- OR-ed, so any one left behind would keep profiles public).
+DO $$
+DECLARE pol record;
+BEGIN
+  FOR pol IN SELECT policyname FROM pg_policies
+             WHERE schemaname = 'public' AND tablename = 'profiles'
+               AND cmd = 'SELECT' AND (qual = 'true' OR qual IS NULL)
+  LOOP
+    EXECUTE format('DROP POLICY %I ON public.profiles', pol.policyname);
+  END LOOP;
+END $$;
 DROP POLICY IF EXISTS "Profiles viewable by authenticated users" ON public.profiles;
 CREATE POLICY "Profiles viewable by authenticated users" ON public.profiles
   FOR SELECT TO authenticated USING (true);
@@ -402,6 +413,12 @@ BEGIN
   FOR fn IN SELECT p.oid::regprocedure AS sig
             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE n.nspname = 'public' AND p.prosecdef
+              -- Only our own functions: skip extension members (e.g. PostGIS)
+              -- and anything owned by another role (we can't alter those).
+              AND p.proowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+              AND NOT EXISTS (SELECT 1 FROM pg_depend d
+                              WHERE d.classid = 'pg_proc'::regclass
+                                AND d.objid = p.oid AND d.deptype = 'e')
   LOOP
     EXECUTE format('ALTER FUNCTION %s SET search_path = public, extensions, pg_temp', fn.sig);
   END LOOP;
