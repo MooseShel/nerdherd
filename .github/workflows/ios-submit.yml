@@ -1,0 +1,85 @@
+name: iOS Submit for App Store Review
+
+# Submits an already-uploaded TestFlight build to App Review.
+# Run from Actions -> "iOS Submit for App Store Review" -> Run workflow.
+# Tip: run once with "check_only" to see App Store versions and the build.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Build number to submit (e.g. 62)"
+        required: true
+        type: string
+      whats_new:
+        description: "What's New text (leave empty for an app's first version)"
+        required: false
+        type: string
+        default: "Performance, reliability and security improvements."
+      release_type:
+        description: "MANUAL = you press Release after approval; AFTER_APPROVAL = auto-release"
+        type: choice
+        options: [MANUAL, AFTER_APPROVAL]
+        default: MANUAL
+      check_only:
+        description: "Only show versions/build; don't submit"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-submit
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production
+    env:
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+      APP_ID: ${{ vars.APP_STORE_APP_ID }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      WHATS_NEW: ${{ inputs.whats_new }}
+      RELEASE_TYPE: ${{ inputs.release_type }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install codemagic-cli-tools
+
+      - name: Resolve version
+        run: |
+          [ -n "$APP_ID" ] || { echo "::error::Repository variable APP_STORE_APP_ID is not set"; exit 1; }
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Version: $VERSION  Build: $BUILD_NUMBER"
+
+      - name: Existing App Store versions
+        run: |
+          app-store-connect apps app-store-versions "$APP_ID" --platform IOS --json > versions.json
+          python - <<'EOF'
+          import json
+          for v in json.load(open("versions.json")):
+              a = v.get("attributes", {})
+              print(f'{a.get("versionString"):>10}  {a.get("appStoreState") or a.get("appVersionState")}')
+          EOF
+
+      - name: Find build
+        run: |
+          app-store-connect builds list --app-id "$APP_ID" \
+            --build-version-number "$BUILD_NUMBER" --pre-release-version "$VERSION" \
+            --platform IOS --json > builds.json
+          BUILD_ID=$(python -c 'import json;b=json.load(open("builds.json"));print(b[0]["id"] if b else "")')
+          STATE=$(python -c 'import json;b=json.load(open("builds.json"));print(b[0]["attributes"].get("processingState","") if b else "")')
+          [ -n "$BUILD_ID" ] || { echo "::error::Build $VERSION ($BUILD_NUMBER) not found in App Store Connect"; exit 1; }
+          echo "BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
+          echo "Found build $VERSION ($BUILD_NUMBER): id=$BUILD_ID processingState=$STATE"
+
+      - name: Submit for review
+        if: ${{ !inputs.check_only }}
+        run: |
+          ARGS=(--version-string "$VERSION" --release-type "$RELEASE_TYPE" --max-build-processing-wait 60)
+          [ -n "$WHATS_NEW" ] && ARGS+=(--whats-new "$WHATS_NEW")
+          app-store-connect builds submit-to-app-store "$BUILD_ID" "${ARGS[@]}"
