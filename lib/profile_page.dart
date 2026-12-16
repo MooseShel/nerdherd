@@ -45,8 +45,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   String _verificationStatus = 'pending';
   bool _docChanged = false; // Track if new doc uploaded
   DateTime? _tutorFeeAgreedAt;
-  final double _averageRating = 0.0;
-  final int _reviewCount = 0;
+  double _averageRating = 0.0;
+  int _reviewCount = 0;
   double _studyStyleSocial = 0.5;
   double _studyStyleTemporal = 0.5;
   bool _useUniversityTheme = true;
@@ -91,6 +91,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         _studyStyleTemporal = profile.studyStyleTemporal;
         _tutorFeeAgreedAt = profile.tutorFeeAgreedAt;
         _useUniversityTheme = profile.useUniversityTheme;
+        _averageRating = profile.averageRating ?? 0.0;
+        _reviewCount = profile.reviewCount ?? 0;
       });
     } catch (e) {
       if (mounted) {

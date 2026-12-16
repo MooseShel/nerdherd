@@ -40,7 +40,15 @@ export async function identifyCaller(req: Request): Promise<Caller> {
   if (token && safeEqual(token, SERVICE_ROLE_KEY)) return { kind: "service" };
 
   const cronHeader = req.headers.get("x-cron-secret") ?? "";
-  if (CRON_SECRET && safeEqual(cronHeader, CRON_SECRET)) return { kind: "cron" };
+  if (cronHeader) {
+    if (CRON_SECRET && safeEqual(cronHeader, CRON_SECRET)) return { kind: "cron" };
+    // pg_cron jobs send the Vault-held secret; the comparison happens in the
+    // database so the value never has to exist anywhere else.
+    if (cronHeader.length >= 32 && cronHeader.length <= 128) {
+      const { data, error } = await adminClient.rpc("cron_secret_matches", { p_secret: cronHeader });
+      if (!error && data === true) return { kind: "cron" };
+    }
+  }
 
   if (token) {
     // Anon-key JWTs fail getUser (no subject); user tokens succeed.

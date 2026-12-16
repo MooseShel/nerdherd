@@ -30,7 +30,7 @@ Stream<UserProfile?> myProfile(Ref ref) {
 Future<UserProfile?> profile(Ref ref, String userId) async {
   final supabase = ref.watch(supabaseClientProvider);
   final data = await supabase
-      .from('profiles')
+      .from('public_profiles')
       .select()
       .eq('user_id', userId)
       .maybeSingle();

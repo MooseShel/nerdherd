@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
   // MAIN PAYMENT/SETUP LOGIC
   // -------------------------------------------------------------
   try {
-    const { amount, currency = 'usd', description, mode = 'payment' } = await req.json()
+    const { amount, currency = 'usd', description, mode = 'payment', return_origin } = await req.json()
 
     // SECURITY: identity comes from the caller's verified JWT, never the request body.
     const authHeader = req.headers.get('Authorization') ?? ''
@@ -55,6 +55,26 @@ Deno.serve(async (req) => {
       if (!Number.isFinite(n) || n < 1 || n > 500) {
         throw new Error('Amount must be between 1 and 500')
       }
+    }
+
+    // Web-only modes redirect back to the web app. Only allow-listed origins
+    // (APP_WEB_ORIGINS, comma-separated) or localhost, so this can never be
+    // used as an open redirect.
+    const webOrigin = (() => {
+      if (typeof return_origin !== 'string') return null
+      let o: URL
+      try { o = new URL(return_origin) } catch { return null }
+      const origin = o.origin
+      const allowed = (Deno.env.get('APP_WEB_ORIGINS') ?? '')
+        .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)
+      const isLocal = o.protocol === 'http:' && (o.hostname === 'localhost' || o.hostname === '127.0.0.1')
+      return allowed.includes(origin) || isLocal ? origin : null
+    })()
+    if ((mode === 'portal' || mode === 'checkout') && !webOrigin) {
+      return new Response(JSON.stringify({ error: 'Web payments are not enabled for this origin' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 400,
+      })
     }
 
     // 1. GET OR CREATE STRIPE CUSTOMER
@@ -85,7 +105,7 @@ Deno.serve(async (req) => {
     if (mode === 'portal') {
       const session = await stripe.billingPortal.sessions.create({
         customer: customerId,
-        return_url: 'https://nerd-herd-one.vercel.app/wallet', // Fallback to a valid origin or dynamic from req
+        return_url: `${webOrigin}/?wallet=portal`,
       })
       return new Response(JSON.stringify({ url: session.url }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -107,8 +127,8 @@ Deno.serve(async (req) => {
           quantity: 1,
         }],
         mode: 'payment',
-        success_url: 'https://nerd-herd-one.vercel.app/wallet?success=true',
-        cancel_url: 'https://nerd-herd-one.vercel.app/wallet?canceled=true',
+        success_url: `${webOrigin}/?wallet=success`,
+        cancel_url: `${webOrigin}/?wallet=canceled`,
         metadata: { user_id: user_id, amount_raw: amount.toString() },
       })
       return new Response(JSON.stringify({ url: session.url }), {

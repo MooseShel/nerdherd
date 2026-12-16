@@ -53,7 +53,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
 
       if (userIds.isNotEmpty) {
         final profilesData = await supabase
-            .from('profiles')
+            .from('public_profiles')
             .select()
             .filter('user_id', 'in', userIds.toList());
 

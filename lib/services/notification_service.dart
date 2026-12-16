@@ -349,7 +349,7 @@ class NotificationService {
         if (targetUserId != null) {
           // Fetch profile to navigate
           final profileData = await supabase
-              .from('profiles')
+              .from('public_profiles')
               .select()
               .eq('user_id', targetUserId)
               .maybeSingle();

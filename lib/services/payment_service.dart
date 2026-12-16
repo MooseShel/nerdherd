@@ -27,6 +27,7 @@ class PaymentService {
             'user_id': user.id,
             'customer_email': user.email,
             'mode': 'checkout',
+            'return_origin': Uri.base.origin,
             'description': 'Nerd Herd Wallet Top-up',
           },
         );
@@ -128,6 +129,7 @@ class PaymentService {
           'user_id': user.id,
           'customer_email': user.email,
           'mode': 'portal',
+          'return_origin': Uri.base.origin,
         },
       );
       if (response.status == 200 && response.data['url'] != null) {

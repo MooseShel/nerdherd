@@ -83,7 +83,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         // ideally we fetch it.
         try {
           final profileData = await supabase
-              .from('profiles')
+              .from('public_profiles')
               .select()
               .eq('user_id', senderId)
               .maybeSingle();

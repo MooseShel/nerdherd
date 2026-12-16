@@ -495,7 +495,7 @@ class _MapPageState extends ConsumerState<MapPage> {
   void _showBuddyInterestedModal(String matchId, String otherUserId) async {
     try {
       final profileData = await supabase
-          .from('profiles')
+          .from('public_profiles')
           .select()
           .eq('user_id', otherUserId)
           .maybeSingle();
@@ -566,7 +566,7 @@ class _MapPageState extends ConsumerState<MapPage> {
   void _showMatchConfirmedModal(String matchId, String otherUserId) async {
     try {
       final profileData = await supabase
-          .from('profiles')
+          .from('public_profiles')
           .select()
           .eq('user_id', otherUserId)
           .maybeSingle();
@@ -912,7 +912,7 @@ class _MapPageState extends ConsumerState<MapPage> {
     Map<String, dynamic>? senderProfile;
     try {
       senderProfile = await supabase
-          .from('profiles')
+          .from('public_profiles')
           .select()
           .eq('user_id', senderId)
           .maybeSingle();
@@ -1099,7 +1099,7 @@ class _MapPageState extends ConsumerState<MapPage> {
               // AUTO-NAVIGATE RECEIVER TO CHAT
               try {
                 final profileData = await supabase
-                    .from('profiles')
+                    .from('public_profiles')
                     .select()
                     .eq('user_id', senderId)
                     .maybeSingle();

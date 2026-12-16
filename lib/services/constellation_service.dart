@@ -1,5 +1,4 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:maplibre_gl/maplibre_gl.dart'; // Used for LatLng
 import '../models/struggle_signal.dart';
 import '../models/user_profile.dart';
 import '../services/logger_service.dart';
@@ -36,59 +35,20 @@ class ConstellationService {
           .single();
       final currentUserProfile = UserProfile.fromJson(currentUserResponse);
 
-      // 1. Calculate staleness cutoff (24 hours ago)
-      final staleCutoff =
-          DateTime.now().subtract(const Duration(hours: 24)).toIso8601String();
+      // 1. Fetch candidates server-side: only recently active, nearby,
+      // non-blocked users, and only their public columns (incl. lat/long).
+      final response = await _supabase.rpc('get_nearby_peers', params: {
+        'p_lat': signal.latitude,
+        'p_long': signal.longitude,
+        'p_radius_m': radiusMeters,
+        'p_limit': 100,
+        'p_active_minutes': 120,
+      });
 
-      // 2. Fetch Candidates (Nearby Profiles) with filters
-      final response = await _supabase
-          .from('profiles')
-          .select('*, location:location_geom') // Alias for UserProfile parsing
-          .not('location_geom', 'is', null) // Must have location
-          .neq('user_id', signal.userId) // Exclude self
-          .eq('is_active', true) // Only active users
-          .gte('last_updated', staleCutoff); // Location updated within 24h
-
-      final candidates = (response as List).map((json) {
-        // Manual Parsing of Location to ensure we get coordinates
-        // The alias 'location' might return a GeoJSON map OR a WKT string depending on Supabase version
-
-        final profile = UserProfile.fromJson(json);
-
-        // If profile.location is null, try to force parse it here
-        if (profile.location == null && json['location'] != null) {
-          try {
-            double? lat, lng;
-            final rawLoc = json['location'];
-
-            if (rawLoc is Map && rawLoc['coordinates'] != null) {
-              // GeoJSON: { type: Point, coordinates: [lon, lat] }
-              final coords = rawLoc['coordinates'];
-              lng = (coords[0] as num).toDouble();
-              lat = (coords[1] as num).toDouble();
-            } else if (rawLoc is String && rawLoc.startsWith('POINT')) {
-              // WKT: POINT(lon lat)
-              final parts =
-                  rawLoc.replaceAll(RegExp(r'[^\d\.\-\s]'), '').split(' ');
-              if (parts.length >= 2) {
-                lng = double.tryParse(parts[0]);
-                lat = double.tryParse(parts[1]);
-              }
-            }
-
-            if (lat != null && lng != null) {
-              // Return a copy with the valid location
-              return profile.copyWith(location: LatLng(lat, lng));
-            }
-          } catch (e) {
-            logger.warning(
-                'Failed to manual parse location for ${profile.userId}',
-                error: e);
-          }
-        }
-
-        return profile;
-      }).toList();
+      final candidates = (response as List)
+          .map((e) => UserProfile.fromJson(Map<String, dynamic>.from(e as Map)))
+          .where((p) => p.userId != signal.userId)
+          .toList();
 
       logger.info(
           '✨ Constellation: Found ${candidates.length} potential candidates nearby.');
@@ -159,8 +119,7 @@ class ConstellationService {
               score: score,
             );
           } catch (e) {
-            logger.error(
-                'Constellation: failed to suggest ${candidate.userId}',
+            logger.error('Constellation: failed to suggest ${candidate.userId}',
                 error: e);
           }
         }));

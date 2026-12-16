@@ -33,7 +33,7 @@ class _ReviewsListDialogState extends State<ReviewsListDialog> {
       final data = await supabase
           .from('reviews')
           .select(
-              '*, reviewer:profiles!reviewer_id(full_name, avatar_url, intent_tag)')
+              '*, reviewer:public_profiles!reviewer_id(full_name, avatar_url, intent_tag)')
           .eq('reviewee_id', widget.userId)
           .order('created_at', ascending: false);
 

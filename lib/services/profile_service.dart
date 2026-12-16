@@ -20,7 +20,7 @@ class ProfileService {
 
     try {
       final data = await _supabase
-          .from('profiles')
+          .from('public_profiles')
           .select()
           .eq('user_id', userId)
           .maybeSingle();
@@ -54,7 +54,7 @@ class ProfileService {
     if (missingIds.isNotEmpty) {
       try {
         final data = await _supabase
-            .from('profiles')
+            .from('public_profiles')
             .select()
             .inFilter('user_id', missingIds);
 

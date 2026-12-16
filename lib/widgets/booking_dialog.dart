@@ -85,7 +85,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
     try {
       // Validate that the tutor profile exists in the database
       final tutorProfile = await Supabase.instance.client
-          .from('profiles')
+          .from('public_profiles')
           .select('user_id')
           .eq('user_id', widget.tutorId)
           .maybeSingle();

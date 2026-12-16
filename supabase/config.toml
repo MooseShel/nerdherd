@@ -413,7 +413,9 @@ entrypoint = "./functions/stripe-webhook/index.ts"
 
 [functions.proximity-matcher]
 enabled = true
-verify_jwt = true
+# Called by pg_cron without a JWT; the function itself requires the
+# service-role key or the Vault cron secret (see _shared/auth.ts).
+verify_jwt = false
 import_map = "./functions/proximity-matcher/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
@@ -424,7 +426,9 @@ entrypoint = "./functions/proximity-matcher/index.ts"
 
 [functions.compute-compatibility]
 enabled = true
-verify_jwt = true
+# Called by pg_cron without a JWT; the function itself requires the
+# service-role key or the Vault cron secret (see _shared/auth.ts).
+verify_jwt = false
 import_map = "./functions/compute-compatibility/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx

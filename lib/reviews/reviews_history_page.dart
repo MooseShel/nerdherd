@@ -32,14 +32,14 @@ class _ReviewsHistoryPageState extends State<ReviewsHistoryPage> {
       // Given Reviews
       final givenData = await supabase
           .from('reviews')
-          .select('*, reviewee:profiles!reviewee_id(*)')
+          .select('*, reviewee:public_profiles!reviewee_id(*)')
           .eq('reviewer_id', user.id)
           .order('created_at', ascending: false);
 
       // Received Reviews
       final receivedData = await supabase
           .from('reviews')
-          .select('*, reviewer:profiles!reviewer_id(*)')
+          .select('*, reviewer:public_profiles!reviewer_id(*)')
           .eq('reviewee_id', user.id)
           .order('created_at', ascending: false);
 

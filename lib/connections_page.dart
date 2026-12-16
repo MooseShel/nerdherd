@@ -75,7 +75,7 @@ class _ConnectionsPageState extends State<ConnectionsPage> {
 
       // Fetch profiles for all connected users
       final profiles = await supabase
-          .from('profiles')
+          .from('public_profiles')
           .select()
           .inFilter('user_id', otherUserIds);
 
