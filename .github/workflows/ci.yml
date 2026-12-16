@@ -41,10 +41,15 @@ jobs:
   ios-build:
     name: iOS build (unsigned)
     needs: analyze-test
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # App Store Connect requires the iOS 26+ SDK (Xcode 26+).
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: xcodebuild -version
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
