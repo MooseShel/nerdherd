@@ -5,7 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_core/firebase_core.dart'; // Required for Firebase.apps check
 import 'package:flutter/material.dart'; // For MaterialPageRoute
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_app_badger/flutter_app_badger.dart'; // Add this
+import 'package:app_badge_plus/app_badge_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'logger_service.dart';
 import '../config/navigation.dart'; // For navigatorKey
@@ -540,8 +540,8 @@ class NotificationService {
     }
 
     try {
-      if (await FlutterAppBadger.isAppBadgeSupported()) {
-        await FlutterAppBadger.removeBadge();
+      if (await AppBadgePlus.isSupported()) {
+        await AppBadgePlus.updateBadge(0);
         logger.info("✅ App Badge Reset");
       }
     } catch (e) {
