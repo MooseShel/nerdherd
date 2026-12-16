@@ -1,3 +1,6 @@
+// CLI tool: printing to stdout is its output.
+// ignore_for_file: avoid_print
+
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:html/parser.dart' show parse;

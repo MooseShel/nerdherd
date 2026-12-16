@@ -6,13 +6,16 @@ import '../services/matching_service.dart';
 import '../services/blocking_service.dart';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 class ConstellationService {
   static final ConstellationService _instance =
       ConstellationService._internal();
   factory ConstellationService() => _instance;
   ConstellationService._internal();
 
-  final _supabase = Supabase.instance.client;
+  // Lazy so the class can be constructed in tests without Supabase.
+  SupabaseClient get _supabase => Supabase.instance.client;
 
   /// Scans for nearby users and suggests matches based on intelligence
   Future<void> scanForMatches(StruggleSignal signal, int radiusMeters) async {
@@ -132,6 +135,18 @@ class ConstellationService {
   }
 
   /// Calculates a 0.0 - 1.0 score based on compatibility
+  @visibleForTesting
+  double scoreCandidate(StruggleSignal signal, UserProfile user,
+          UserProfile candidate, double distance, int radius) =>
+      _calculateCompatibilityScore(signal, user, candidate, distance, radius);
+
+  @visibleForTesting
+  double distanceMeters(double lat1, double lon1, double lat2, double lon2) =>
+      _calculateDistance(lat1, lon1, lat2, lon2);
+
+  @visibleForTesting
+  bool isFuzzyMatch(String a, String b) => _isFuzzyMatch(a, b);
+
   double _calculateCompatibilityScore(StruggleSignal signal, UserProfile user,
       UserProfile candidate, double distance, int radius) {
     double score = 0.0;
@@ -142,7 +157,8 @@ class ConstellationService {
     final signalCourseCode = _extractCourseCode(signal.subject);
     if (signalCourseCode != null) {
       for (final cls in candidate.currentClasses) {
-        if (_cleanString(cls).contains(signalCourseCode)) {
+        // Compare without spaces: "MATH 2413" and "MATH2413" are the same class.
+        if (_cleanString(cls).replaceAll(' ', '').contains(signalCourseCode)) {
           classMatch = true;
           break;
         }

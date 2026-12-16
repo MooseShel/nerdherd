@@ -9,6 +9,7 @@ import 'package:nerd_herd/models/user_profile.dart';
 import 'package:nerd_herd/services/remote_logger_service.dart';
 import 'package:nerd_herd/services/logger_service.dart';
 import 'package:flutter/services.dart';
+import 'utils/wallet_rules.dart';
 
 class WalletPage extends ConsumerStatefulWidget {
   const WalletPage({super.key});
@@ -79,12 +80,12 @@ class _WalletPageState extends ConsumerState<WalletPage> {
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
-              final amount = double.tryParse(amountController.text);
-              if (amount != null && amount >= 1 && amount <= 500) {
-                Navigator.pop(context, amount);
+              final check = checkDeposit(amountController.text);
+              if (check.isValid) {
+                Navigator.pop(context, check.amount);
               } else {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('Enter an amount between \$1 and \$500')));
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text(check.error!)));
               }
             },
             child: const Text('Deposit'),
@@ -229,17 +230,15 @@ class _WalletPageState extends ConsumerState<WalletPage> {
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
-              final amount = double.tryParse(amountController.text);
-              if (amount != null && amount > 0) {
-                if (amount > currentBalance) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('Amount exceeds balance'),
-                        backgroundColor: Colors.red),
-                  );
-                } else {
-                  Navigator.pop(context, amount);
-                }
+              final check =
+                  checkWithdrawal(amountController.text, currentBalance);
+              if (check.isValid) {
+                Navigator.pop(context, check.amount);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                      content: Text(check.error!), backgroundColor: Colors.red),
+                );
               }
             },
             child: const Text('Withdraw'),
